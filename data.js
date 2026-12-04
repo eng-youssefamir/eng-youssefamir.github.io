@@ -280,6 +280,15 @@ window.SITE = {
   ],
   "books": [
     {
+      "id": "book-mx8xk2bv",
+      "title": "الليالي البيضاء",
+      "author": "فيودور دوستويفسكي",
+      "status": "reading",
+      "topic": "Novel",
+      "description": "الليالي البيضاء هي قصة قصيرة من تأليف الكاتب الروسي فيودور دوستويفسكي. القصة تُعدُّ من أوائل أعماله، ونُشِرت للمرة الأولى في عام 1848. وكالعديد من مؤلفات دوستويفسكي تُروَى القصة من منظور الراوي المجهول الاسم، وفي القصة يعيش الراوي في مدينة سانت بطرسبورغ، وهو يعاني من الوحدة.",
+      "cover": "covers/book-mx8xk2bv.jpg?v=1796385522719"
+    },
+    {
       "id": "i-hate-you-dont-leave-me",
       "title": "I Hate You, Don't Leave Me",
       "author": "Jerold J. Kreisman and Hal Straus",
