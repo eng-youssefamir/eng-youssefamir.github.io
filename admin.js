@@ -312,7 +312,6 @@
       id: 'books', label: 'الكتب',
       intro: 'كل كتاب قرأته أو تقرؤه. غيّر الحالة إلى "أقرؤه الآن" ليظهر في الصفحة الرئيسية تلقائياً.',
       blocks: [
-        { type: 'import', title: 'استيراد كتب جاهزة' },
         { type: 'list', title: 'المكتبة', path: 'books', newLabel: 'كتاب جديد', addLabel: 'إضافة كتاب', addTop: true, search: true,
           itemTitle: function (it) { return it.title; },
           itemMeta: function (it) { return (STATUS_LABEL[it.status] || '') + (it.author ? ' · ' + it.author : ''); },
@@ -635,52 +634,29 @@
     return box;
   }
 
-  /* ---------- import ready-made books ---------- */
-  function normTitle(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, ''); }
-  function importBlock(container) {
-    var pack = window.BOOK_PACK || [];
-    var msg = h('p', { class: 'help' });
-    function missing() {
-      var have = {};
-      (data.books || []).forEach(function (b) { have[normTitle(b.title)] = true; });
-      return pack.filter(function (r) { return !have[normTitle(r[0])]; });
-    }
-    var todo = missing();
-    container.append(h('p', { class: 'block-help', text: 'قائمة فيها ' + pack.length + ' من أشهر الكتب. يُضاف منها فقط ما ليس عندك، ولا يتكرر أي كتاب موجود. يبقى لك أن تحذف أي كتاب غير مقروء أو تغيّر حالته.' }));
-    var btn = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () {
-      var list = missing();
-      if (!list.length) { msg.textContent = 'كل كتب القائمة موجودة عندك بالفعل.'; return; }
-      var read = window.confirm('سيُضاف ' + list.length + ' كتاباً.\n\nموافق: تُضاف على أنها مقروءة.\nإلغاء: تُضاف على أنها "التالي" لتعدّل حالة ما قرأته بنفسك.');
-      ensureArray(data, 'books');
-      list.forEach(function (r) { data.books.push({ id: '', title: r[0], author: r[1], topic: r[2], status: read ? 'read' : 'next' }); });
-      markDirty();
-      renderPanel();
-      setState('أُضيف ' + list.length + ' كتاباً. راجع حالتها ثم اضغط "حفظ التغييرات". الأغلفة تُجلب تلقائياً.', 'dirty');
-    } }, 'إضافة الكتب الناقصة (' + todo.length + ')');
-    container.append(h('div', { class: 'actions' }, btn, msg));
-  }
-
   /* ---------- list editor ---------- */
   function listEditor(def, root, path, container) {
     var arr = ensureArray(root, path);
     var box = h('div', { class: 'list' });
     var searchBox = null;
 
+    var addBtn = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () {
+      var item = def.blank();
+      if (def.addTop) arr.unshift(item); else arr.push(item);
+      markDirty();
+      render(item);
+      box.scrollIntoView({ block: 'nearest' });
+    } }, '+ ' + def.addLabel);
+    var bar = h('div', { class: 'list-bar', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0 12px' });
+    bar.append(addBtn);
     if (def.search) {
       searchBox = h('input', { type: 'search', class: 'search-row', placeholder: 'ابحث في القائمة', 'aria-label': 'ابحث في القائمة', dir: 'auto' });
       searchBox.style.maxWidth = '360px';
-      searchBox.style.marginBottom = '12px';
       searchBox.addEventListener('input', filter);
-      container.append(searchBox);
+      bar.append(searchBox);
     }
+    container.append(bar);
     container.append(box);
-    container.append(h('div', { class: 'actions', style: 'margin-top:12px' },
-      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () {
-        var item = def.blank();
-        if (def.addTop) arr.unshift(item); else arr.push(item);
-        markDirty();
-        render(item);
-      } }, '+ ' + def.addLabel)));
 
     function filter() {
       var q = (searchBox ? searchBox.value : '').trim().toLowerCase();
@@ -857,7 +833,7 @@
     postDirty = false;
     sortIdx(idx);
     var top = h('div', { class: 'blog-top' },
-      h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: function () { blogEditor(box, idx, null); } }, '+ مقال جديد'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () { blogEditor(box, idx, null); } }, '+ مقال جديد'),
       h('a', { class: 'textlink', href: 'blog.html', target: '_blank', rel: 'noopener', text: 'فتح صفحة المدونة' }));
     box.append(top);
     if (!idx.length) { box.append(h('p', { class: 'list-empty', text: 'لا توجد مقالات بعد. اضغط "مقال جديد" لتكتب أول مقال.' })); return; }
@@ -1143,8 +1119,6 @@
         block.append(grid);
       } else if (b.type === 'list') {
         listEditor(b, data, b.path, block);
-      } else if (b.type === 'import') {
-        importBlock(block);
       } else if (b.type === 'photo') {
         photoBlock(b, block);
       }
