@@ -130,3 +130,9 @@ html, body.admin { overflow-x: hidden; }
 .wide-prev { width: 100%; max-width: 260px; aspect-ratio: 16 / 9; }
 @media (max-width: 860px) { .post-layout { grid-template-columns: 1fr; } }
 .coverprev[hidden]{display:none}
+
+/* overview */
+.ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 30px; }
+.ov-card { display: flex; flex-direction: column; gap: 2px; text-align: start; padding: 16px; border: 1.5px solid var(--line); border-radius: var(--r-m); background: var(--paper); color: var(--ink); cursor: pointer; font-family: var(--f-ar); }
+.ov-card:hover { border-color: var(--accent); }
+.ov-n { font: 700 2rem/1.2 var(--f-display); } .ov-l { color: var(--muted); } .ov-card small { color: var(--accent); }

@@ -14,7 +14,7 @@
   var sha = '';
   var snapshot = '';
   var dirty = false;
-  var current = 'basics';
+  var current = 'overview';
   var uid = 0;
 
   /* ---------- helpers ---------- */
@@ -228,6 +228,10 @@
   var STATUS_LABEL = { reading: 'يقرأه', read: 'قرأه', next: 'التالي' };
 
   var SECTIONS = [
+    {
+      id: 'overview', label: 'نظرة عامة', overview: true,
+      intro: 'ملخص موقعك واختصارات للأعمال المتكررة. اضغط أي بطاقة للانتقال إلى قسمها.'
+    },
     {
       id: 'basics', label: 'الأساسيات',
       intro: 'الاسم والمسمى والروابط والصورة. هذه المعلومات تظهر في أكثر من صفحة.',
@@ -632,6 +636,42 @@
     paint();
     box.append(strip, file, msg);
     return box;
+  }
+
+  /* ---------- overview ---------- */
+  function goTo(id, add) {
+    current = id; renderTabs(); renderPanel(); window.scrollTo(0, 0);
+    if (add) { var b = document.querySelector('#panel .list-bar .btn'); if (b) b.click(); }
+  }
+  function overviewPanel(panel) {
+    function n(p) { var a = data[p]; return Array.isArray(a) ? a.length : 0; }
+    var books = data.books || [];
+    var reading = books.filter(function (b) { return b.status === 'reading'; }).length;
+    var stats = [
+      ['الكتب', books.length, reading ? reading + ' يقرأها الآن' : '', 'books'],
+      ['الشهادات', n('certificates'), '', 'certs'],
+      ['المشاريع', n('projects'), '', 'projects'],
+      ['مجموعات المهارات', n('skills'), '', 'skills'],
+      ['مدخلات السجل', n('log'), '', 'log'],
+      ['الخدمات', n('services'), '', 'services']
+    ];
+    var grid = h('div', { class: 'ov-grid' });
+    stats.forEach(function (s) {
+      grid.append(h('button', { class: 'ov-card', type: 'button', onclick: function () { goTo(s[3]); } },
+        h('span', { class: 'ov-n', text: String(s[1]) }), h('span', { class: 'ov-l', text: s[0] }), s[2] ? h('small', { text: s[2] }) : null));
+    });
+    panel.append(grid);
+    var quick = [
+      ['+ كتاب', 'books', true], ['+ شهادة', 'certs', true], ['+ مدخل في السجل', 'log', true], ['+ مشروع', 'projects', true], ['مقال جديد', 'blog', false]
+    ];
+    var row = h('div', { class: 'actions' });
+    quick.forEach(function (q) { row.append(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () { goTo(q[1], q[2]); } }, q[0])); });
+    panel.append(h('section', { class: 'block' }, h('h3', { text: 'إضافة سريعة' }), row));
+    panel.append(h('section', { class: 'block' }, h('h3', { text: 'أدواتك' }),
+      h('p', { class: 'block-help', text: 'Life OS صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
+      h('div', { class: 'actions' },
+        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح Life OS'),
+        h('a', { class: 'btn btn-ghost btn-sm', href: 'index.html', target: '_blank', rel: 'noopener' }, 'فتح الموقع'))));
   }
 
   /* ---------- list editor ---------- */
@@ -1109,6 +1149,7 @@
     var panel = $('#panel');
     panel.textContent = '';
     panel.append(h('h2', { text: sec.label }), h('p', { class: 'panel-intro', text: sec.intro }));
+    if (sec.overview) { overviewPanel(panel); markTabs(); return; }
     if (sec.custom) { blogPanel(panel); markTabs(); return; }
     sec.blocks.forEach(function (b) {
       var block = h('section', { class: 'block' }, h('h3', { text: b.title }));
