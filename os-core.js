@@ -75,7 +75,7 @@
   function hours(m) { return (Math.round((m || 0) / 6) / 10).toString(); }
 
   /* ---------- state ---------- */
-  var AREA_COLORS = ['#7F9CC4', '#C48A98', '#7FB095', '#CDAA6D', '#A592C6', '#7FB4C2', '#CC8E7B', '#A6BC7C', '#AE957A', '#929DA6'];
+  var AREA_COLORS = ['#5B8DEF', '#E36A8A', '#2DB88A', '#F2A93B', '#8B6CF0', '#38BDF8', '#F0735A', '#84CC16', '#C08A5A', '#7C8CA0'];
   function seed() {
     var areas = [['الدراسة والبحث', 0], ['المسار المهني', 1], ['العمل الحر', 3], ['الصحة والجسم', 2], ['القراءة والكتابة', 4], ['العلاقات', 6], ['المال', 7], ['الراحة والهدوء', 5]];
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
@@ -371,19 +371,19 @@
   OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs, plan: planSecs, adjust: pomoAdjust, resync: pomoResync, beep: beep };
 
   /* ---------- accent colour (user-chosen) ---------- */
-  var ACCENTS = [['رمادي أخضر', '#3F6B69', '#8FB8B4'], ['أزرق رمادي', '#4A5F8A', '#93A8D1'], ['بنفسجي رمادي', '#6B5A8A', '#B5A5D1'], ['عنبري', '#8A6A2F', '#D1AE72'], ['نبيذي', '#7A3B4B', '#C98A98'], ['أخضر طحلبي', '#4F7A5A', '#9CC4A5'], ['حجري', '#5C6670', '#A9B3BC']];
+  var ACCENTS = [['فيروزي', '#0E7C86', '#3CCFC0'], ['نيلي', '#4F46E5', '#9AA0FF'], ['بنفسجي', '#7C3AED', '#B79CFF'], ['برتقالي', '#D9650B', '#FFB066'], ['وردي', '#D6336C', '#FF8FB5'], ['أخضر', '#16A34A', '#6EE7A0'], ['أحمر', '#DC2626', '#FF8A80']];
   function lum(hex) {
     var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
   function applyTheme() {
     var root = document.documentElement, st = root.style, dark = root.dataset.theme === 'dark', a = S.settings.accent, col = '';
-    ['--accent', '--on-accent', '--teal', '--h1', '--h2', '--h3', '--h4'].forEach(function (k) { st.removeProperty(k); });
+    ['--accent', '--accent2', '--on-accent', '--teal', '--h1', '--h2', '--h3', '--h4'].forEach(function (k) { st.removeProperty(k); });
     if (!a) return;
     if (/^#[0-9a-f]{6}$/i.test(a)) col = a;
     else { var pr = ACCENTS[+a]; if (pr) col = dark ? pr[2] : pr[1]; }
     if (!col) return;
-    st.setProperty('--accent', col); st.setProperty('--teal', col);
+    st.setProperty('--accent', col); st.setProperty('--teal', col); st.setProperty('--accent2', 'color-mix(in srgb, ' + col + ' 55%, ' + (dark ? '#8B8CFF' : '#5B5BD6') + ')');
     st.setProperty('--on-accent', lum(col) > 0.38 ? '#10161A' : '#FFFFFF');
     st.setProperty('--h4', col);
     st.setProperty('--h3', 'color-mix(in srgb, ' + col + ' 70%, var(--h0))');

@@ -212,6 +212,7 @@
       hl.append(h('button', { class: 'hpill' + (on ? ' on' : ''), type: 'button', onclick: function () { if (on) delete x.log[td]; else x.log[td] = 1; save(); rerender(); } }, h('i', { text: on ? '✓' : '' }), h('span', { text: x.name, dir: 'auto' }), h('small', { text: U.habitStreak(x) ? '🔥' + U.habitStreak(x) : '' })));
     });
     right.append(moodCard(td));
+    right.append(scoreMini(td));
     right.append(card('عادات اليوم', hl));
 
     var P = S().pomo, pc = h('div', { class: 'pmini' }, h('div', { class: 'pclock', id: 'mini-clock', text: OS.pomo.clock(OS.pomo.left()) }), h('div', { class: 'pbtns' },
@@ -727,6 +728,52 @@
     st.parts = { tasks: planned ? Math.min(100, done / planned * 100) : null, study: goal ? Math.min(100, tot / goal * 100) : null, habit: st.habit };
     return st;
   }
+  /* ---------- automatic evaluation card ---------- */
+  function gauge(score) {
+    var R = 54, C = 2 * Math.PI * R, pct = score == null ? 0 : U.clamp(score, 0, 100) / 100;
+    var col = score == null ? 'var(--muted)' : score >= 70 ? 'var(--good)' : score >= 40 ? 'var(--accent)' : 'var(--bad)';
+    return svg('svg', { viewBox: '0 0 140 140', class: 'gauge', role: 'img', 'aria-label': 'التقييم ' + (score == null ? 'غير متاح' : Math.round(score) + ' من 100') },
+      svg('circle', { cx: 70, cy: 70, r: R, class: 'g-b' }), svg('circle', { cx: 70, cy: 70, r: R, class: 'g-f', stroke: col, 'stroke-dasharray': C, 'stroke-dashoffset': C * (1 - pct), transform: 'rotate(-90 70 70)' }),
+      svg('text', { x: 70, y: 78, 'text-anchor': 'middle', class: 'g-t' }, score == null ? '-' : String(Math.round(score))));
+  }
+  function scoreCard(ev, prev, rec, setSelf, title) {
+    var I = OS.ins;
+    if (!ev) return card(title, h('p', { class: 'muted', text: 'هذه الفترة لم تبدأ بعد.' }));
+    var left = h('div', { class: 'sc-l' }, gauge(ev.score), h('b', { class: 'grade', text: I.grade(ev.score) }),
+      prev && prev.score != null && ev.score != null ? h('span', { class: Math.round(ev.score - prev.score) >= 0 ? 'up' : 'down', text: (Math.round(ev.score - prev.score) >= 0 ? '▲ ' : '▼ ') + Math.abs(Math.round(ev.score - prev.score)) + ' نقطة عن السابق' }) : null,
+      h('small', { class: 'muted', text: 'الثقة ' + ev.confidence + '%' }));
+    var rows = h('div', { class: 'bars-list sc-rows' });
+    Object.keys(I.W).forEach(function (k) {
+      var v = ev.comp[k];
+      rows.append(h('div', { class: 'brow', title: ev.why[k] || 'لا بيانات كافية لقياس هذا البند' }, h('span', { class: 'bl', text: I.NAMES[k] }), bar(v == null ? 0 : v, v == null ? 'var(--line)' : v >= 70 ? 'var(--good)' : v >= 40 ? '' : 'var(--bad)'), h('span', { class: 'bv', text: v == null ? '-' : Math.round(v) })));
+    });
+    var list = h('ul', { class: 'ins' });
+    var ins = I.insights(ev, prev, rec);
+    ins.forEach(function (x) { list.append(h('li', { class: x.type }, h('i', { text: x.type === 'good' ? '✓' : x.type === 'warn' ? '!' : '→' }), h('span', { text: x.text, dir: 'auto' }))); });
+    if (!ins.length) list.append(h('li', { class: 'tip' }, h('i', { text: '→' }), h('span', { text: 'لا ملاحظات بعد. سجّل مهامك ودراستك ومزاجك لنقرأ نمطك.' })));
+    /* what you wrote */
+    var tx = ev.tx, tbox = h('div', { class: 'tx' });
+    if (tx.words < 12) tbox.append(h('p', { class: 'muted', text: 'كتبتَ القليل في هذه الفترة (' + tx.words + ' كلمة). اكتب نيّتك وملاحظاتك ومراجعتك لنحلّل نبرة كلامك ومواضيعك.' }));
+    else {
+      var pos = tx.hits ? Math.round((tx.sentiment + 1) / 2 * 100) : 50;
+      tbox.append(h('div', { class: 'meter', title: 'من سلبي إلى إيجابي' }, h('span', { text: 'سلبية' }), h('div', { class: 'mt' }, h('i', { style: { insetInlineStart: pos + '%' } })), h('span', { text: 'إيجابية' })),
+        h('p', { class: 'muted', text: tx.words + ' كلمة حُلّلت · ' + tx.pos + ' عبارة إيجابية · ' + tx.neg + ' سلبية' + (tx.over ? ' · ' + tx.over + ' عن الإرهاق' : '') + (tx.proc ? ' · ' + tx.proc + ' عن التأجيل' : '') }));
+      if (tx.themes.length) tbox.append(h('div', { class: 'vals' }, tx.themes.map(function (t) { return h('span', { class: 'val', title: t.n + ' مرات', text: t.w + ' ×' + t.n, dir: 'auto' }); })));
+    }
+    var self = null;
+    if (setSelf) {
+      var gapTxt = rec.rating && ev.score != null ? (rec.rating * 10 >= ev.score ? ' · أعلى من النظام بـ ' : ' · أقل من النظام بـ ') + Math.abs(Math.round(rec.rating * 10 - ev.score)) : '';
+      self = h('details', { class: 'selfrate' }, h('summary', { text: 'تقييمي الشخصي (اختياري)' + (rec.rating ? ': ' + rec.rating + '/10' + gapTxt : '') }), ratingBox(rec, setSelf, null, 'قارن شعورك بالأرقام'));
+    }
+    return h('section', { class: 'card scorecard' }, h('div', { class: 'card-h' }, h('h2', { text: title }), h('small', { class: 'muted', text: 'تقييم آلي من بياناتك' })),
+      h('div', { class: 'sc-top' }, left, rows), h('h3', { class: 'gh', text: 'ما لاحظه النظام' }), list, h('h3', { class: 'gh', text: 'ما كتبتَه' }), tbox, self,
+      h('p', { class: 'muted fine', text: 'يقيس هذا التقييم ما تسجّله فقط (مهام، دراسة، عادات، مزاج، نصوص). لا يرى جودة عملك، وتحليل النص تقريبي. اعتبره مرآة لا حكماً.' }));
+  }
+  function scoreMini(td) {
+    var ev = OS.ins.evaluate(U.addDays(td, -6), td), first = ev && OS.ins.insights(ev, null, null)[0];
+    return h('section', { class: 'card miniscore' }, h('div', { class: 'card-h' }, h('h2', { text: 'تقييمك آخر 7 أيام' }), h('button', { class: 'mini', type: 'button', onclick: function () { OS.go('review'); } }, 'التفاصيل')),
+      h('div', { class: 'ms' }, gauge(ev && ev.score), h('div', null, h('b', { text: OS.ins.grade(ev && ev.score) }), h('p', { class: 'muted', text: first ? first.text : 'سجّل نشاطك ليُحسب تقييمك.', dir: 'auto' }))));
+  }
   function weekStats(ws) { return rangeStats(ws, U.addDays(ws, 6)); }
   function delta(a, b) { if (!b) return a ? 'جديد' : ''; var d = Math.round((a - b) / b * 100); return (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '% عن السابق'; }
   /* 1-10 self rating, shown next to the system's own score */
@@ -745,7 +792,7 @@
       stat('أيام دراسة', cur.studyDays + ' / 7', cur.pom + ' جلسة تركيز', cur.studyDays / 7 * 100), stat('التزام العادات', cur.habit == null ? '-' : cur.habit.toFixed(0) + '%', null, cur.habit),
       stat('متوسط المزاج', cur.mood ? cur.mood.toFixed(1) + ' / 5' : '-', cur.mood ? '' : 'لم تسجّل مزاجاً')));
     var RR = S().reviews[ws] || (S().reviews[ws] = {});
-    root.append(card(null, ratingBox(RR, function (n) { RR.rating = n; RR.at = Date.now(); save(); rerender(); }, cur.auto, 'كيف كان أسبوعك؟ (1 – 10)')));
+    root.append(scoreCard(OS.ins.evaluate(ws, we), OS.ins.evaluate(U.addDays(ws, -7), U.addDays(ws, -1)), RR, function (n) { RR.rating = n; RR.at = Date.now(); save(); rerender(); }, 'تقييم هذا الأسبوع'));
     var keys = Object.keys(cur.per).sort(function (a, b) { return cur.per[b] - cur.per[a]; }), list = h('div', { class: 'bars-list' });
     if (!keys.length) list.append(h('p', { class: 'muted', text: 'لا وقت دراسة مسجّلاً في هذا الأسبوع.' }));
     keys.forEach(function (k) { var sk = U.byId(S().skills, k), a = sk && U.areaOf(sk.areaId); list.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: sk ? sk.name : 'عام', dir: 'auto' }), bar(cur.per[k] / cur.mins * 100, a && a.color), h('span', { class: 'bv', text: U.fmtMin(cur.per[k]) }))); });
@@ -765,8 +812,8 @@
         U.toast('أُنشئت ' + lines.length + ' مهمة ليوم ' + U.nice(U.addDays(ws, 7)) + '.');
       }, 'primary'))))));
     var trend = [], t0 = U.weekStart(U.today());
-    for (var w = 11; w >= 0; w--) { var wk = U.addDays(t0, -7 * w), rv = S().reviews[wk] || {}, au = weekStats(wk).auto; trend.push({ l: U.weekNo(wk)[1], v: rv.rating || 0, hi: wk === ws, tip: 'أسبوع ' + U.weekNo(wk)[1] + ': ' + (rv.rating ? 'تقييمك ' + rv.rating + '/10' : 'بلا تقييم') + (au != null ? ' · النظام ' + (au / 10).toFixed(1) : '') }); }
-    root.append(card('تقييمك لآخر 12 أسبوعاً', barChart(trend, { label: 'تقييم الأسابيع', min: 10 })));
+    for (var w = 11; w >= 0; w--) { var wk = U.addDays(t0, -7 * w), e2 = OS.ins.evaluate(wk, U.addDays(wk, 6)), sv = e2 && e2.score != null ? Math.round(e2.score) : 0; trend.push({ l: U.weekNo(wk)[1], v: sv, hi: wk === ws, tip: 'أسبوع ' + U.weekNo(wk)[1] + ': ' + (e2 && e2.score != null ? sv + ' / 100' : 'لا بيانات') }); }
+    root.append(card('تقييم النظام لآخر 12 أسبوعاً (من 100)', barChart(trend, { label: 'تقييم الأسابيع', min: 100 })));
     var keysR = Object.keys(S().reviews).filter(function (k) { return k !== ws && (S().reviews[k].wins || S().reviews[k].hard || S().reviews[k].learn || S().reviews[k].next); }).sort().reverse().slice(0, 10);
     if (keysR.length) {
       var hl = h('div', { class: 'slog' });
@@ -826,7 +873,8 @@
       stat('أيام دراسة', cur.studyDays + ' / ' + last, cur.pom + ' جلسة تركيز', cur.studyDays / last * 100), stat('التزام العادات', cur.habit == null ? '-' : cur.habit.toFixed(0) + '%', null, cur.habit),
       stat('متوسط المزاج', cur.mood ? cur.mood.toFixed(1) + ' / 5' : '-')));
     var R = S().monthReviews[ym] || (S().monthReviews[ym] = {});
-    root.append(card(null, ratingBox(R, function (n) { R.rating = n; R.at = Date.now(); save(); rerender(); }, cur.auto, 'كيف كان شهرك؟ (1 – 10)')));
+    var pq = shift(-1), pd = new Date(+pq.slice(0, 4), +pq.slice(5, 7), 0).getDate();
+    root.append(scoreCard(OS.ins.evaluate(from, to), OS.ins.evaluate(pq + '-01', pq + '-' + U.p2(pd)), R, function (n) { R.rating = n; R.at = Date.now(); save(); rerender(); }, 'تقييم هذا الشهر'));
     /* per-week bars + weekly ratings */
     var weeks = [], ws0 = U.weekStart(from);
     for (var w = ws0; w <= to; w = U.addDays(w, 7)) { var rr = S().reviews[w] || {}, st = weekStats(w); weeks.push({ l: U.weekNo(w)[1], v: Math.round(st.mins / 6) / 10, tip: 'أسبوع ' + U.weekNo(w)[1] + ': ' + U.fmtMin(st.mins) + (rr.rating ? ' · تقييمك ' + rr.rating + '/10' : '') }); }

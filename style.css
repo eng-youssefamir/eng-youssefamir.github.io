@@ -714,3 +714,16 @@ main::before { display: none; }
 .art-pill { display: inline-flex; align-items: center; gap: 6px; padding: .28rem .75rem; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font: 600 .82rem var(--f-display); text-decoration: none; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); transition: background .2s, transform .2s; }
 .art-pill:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); transform: translateY(-1px); }
 .art-ico { font-size: .95em; line-height: 1; }
+
+/* live background: the page's own colours drifting slowly */
+body::before { content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(34% 40% at 14% 20%, color-mix(in srgb, var(--c1) 30%, transparent), transparent 72%),
+    radial-gradient(32% 38% at 86% 14%, color-mix(in srgb, var(--c2) 26%, transparent), transparent 72%),
+    radial-gradient(38% 42% at 76% 86%, color-mix(in srgb, var(--c3) 26%, transparent), transparent 72%),
+    radial-gradient(34% 38% at 10% 84%, color-mix(in srgb, var(--c4) 28%, transparent), transparent 72%);
+  animation: site-aurora 38s ease-in-out infinite alternate; will-change: transform; }
+[data-theme="dark"] body::before { opacity: .75; }
+@keyframes site-aurora { 0% { transform: translate3d(0, 0, 0) rotate(0) scale(1); } 50% { transform: translate3d(4%, -3%, 0) rotate(7deg) scale(1.1); } 100% { transform: translate3d(-4%, 3%, 0) rotate(-6deg) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { body::before { animation: none; } }
+@media print { body::before { display: none; } }
