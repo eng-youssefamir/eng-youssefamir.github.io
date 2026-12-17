@@ -1,4 +1,4 @@
-/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private Life OS page */
+/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private Madar (مدار) page */
 (function () {
   'use strict';
   var OS = window.OS = { views: {}, listeners: {} };
@@ -19,7 +19,7 @@
       if (v == null || v === false) return;
       if (k === 'class') el.className = v;
       else if (k === 'text') el.textContent = v;
-      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k === 'style' && typeof v === 'object') Object.keys(v).forEach(function (sk) { if (sk.indexOf('--') === 0) el.style.setProperty(sk, v[sk]); else el.style[sk] = v[sk]; });
       else if (k.indexOf('on') === 0) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     });
@@ -44,8 +44,28 @@
   function parse(s) { var a = s.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); }
   function today() { return ymd(new Date()); }
   function addDays(s, n) { var d = parse(s); d.setDate(d.getDate() + n); return ymd(d); }
-  function weekStart(s) { var d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); return ymd(d); }
+  function wsDay() { var v = (typeof S === 'object' && S && S.settings) ? S.settings.weekStart : 6; return v == null ? 6 : +v; }
+  function weekStart(s) { var d = parse(s); d.setDate(d.getDate() - ((d.getDay() - wsDay() + 7) % 7)); return ymd(d); }
+  function weekOrder() { var o = [], w = wsDay(); for (var i = 0; i < 7; i++) o.push((w + i) % 7); return o; }
+  function dayIdx(dow) { return (dow - wsDay() + 7) % 7; }
   function nice(s) { var d = parse(s); return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+  function isoWeek(d) {
+    var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), dn = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - dn);
+    var y = t.getUTCFullYear();
+    return [y, Math.ceil((((t - Date.UTC(y, 0, 1)) / 864e5) + 1) / 7)];
+  }
+  function weeksInYear(y) { return isoWeek(new Date(y, 11, 28))[1]; }
+  /* our week runs Saturday to Friday; its number is the ISO number of the Monday inside it */
+  function weekNo(ds) { return isoWeek(parse(addDays(weekStart(ds), (4 - wsDay() + 7) % 7))); }
+  function isoMonday(y, n) { var j4 = new Date(y, 0, 4), dn = (j4.getDay() + 6) % 7; return ymd(new Date(y, 0, 4 - dn + (n - 1) * 7)); }
+  function timeInfo() {
+    var now = new Date(), y = now.getFullYear(), s = new Date(y, 0, 1), e = new Date(y + 1, 0, 1);
+    var days = Math.round((e - s) / 864e5), doy = Math.round((new Date(y, now.getMonth(), now.getDate()) - s) / 864e5) + 1;
+    var wn = weekNo(ymd(now)), ws = parse(weekStart(ymd(now)));
+    return { year: y, pct: (now - s) / (e - s) * 100, days: days, doy: doy, left: days - doy, week: wn[1], weekYear: wn[0], weeks: weeksInYear(wn[0]),
+      weekPct: Math.min(100, (now - ws) / (7 * 864e5) * 100), monthPct: (now.getDate() - 1 + now.getHours() / 24) / new Date(y, now.getMonth() + 1, 0).getDate() * 100, month: MONTHS[now.getMonth()] };
+  }
   function fmtMin(m) {
     m = Math.round(m || 0);
     if (m < 60) return m + ' د';
@@ -63,9 +83,10 @@
       v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [
         { id: uid(), name: 'Linux', areaId: 'a1', level: 0, target: 100 },
         { id: uid(), name: 'Networking', areaId: 'a1', level: 0, target: 60 }
-      ], sessions: [], notes: [], lists: [], wheelHistory: [],
-      pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, skillId: '', label: '', cycle: 0 },
-      settings: { work: 25, short: 5, long: 15, autoStart: false, sound: true, dailyGoal: 120, lastBackup: 0 },
+      ], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, mood: {}, focus: {},
+      pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
+      settings: { work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
+        columns: [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']] },
       created: Date.now()
     };
   }
@@ -79,6 +100,7 @@
   }
   function migrate(d) {
     var s = seed();
+    if (d.settings && d.settings.autoBreak === undefined && d.settings.autoStart) { d.settings.autoBreak = true; d.settings.autoFocus = true; }
     Object.keys(s).forEach(function (k) { if (d[k] === undefined) d[k] = s[k]; });
     Object.keys(s.settings).forEach(function (k) { if (d.settings[k] === undefined) d.settings[k] = s.settings[k]; });
     Object.keys(s.pomo).forEach(function (k) { if (d.pomo[k] === undefined) d.pomo[k] = s.pomo[k]; });
@@ -217,74 +239,137 @@
 
   /* ---------- pomodoro engine ---------- */
   var P = S.pomo;
-  var MODE_NAME = { work: 'تركيز', short: 'استراحة قصيرة', long: 'استراحة طويلة' };
-  function modeSecs(m) { return S.settings[m] * 60; }
-  function pomoLeft() { return P.running ? Math.max(0, Math.round((P.endsAt - Date.now()) / 1000)) : P.left; }
+  var MODE_NAME = { work: 'تركيز', short: 'استراحة قصيرة', long: 'استراحة طويلة', free: 'مؤقت حر' };
+  function modeSecs(m) { return m === 'free' ? 0 : S.settings[m] * 60; }
+  function freeElapsed() { return P.acc + (P.running ? (Date.now() - P.startAt) / 1000 : 0); }
+  function planSecs() { return P.mode === 'free' ? 0 : (P.plan || modeSecs(P.mode)); }
+  function pomoLeft() {
+    if (P.mode === 'free') return Math.floor(freeElapsed());
+    return P.running ? Math.max(0, Math.round((P.endsAt - Date.now()) / 1000)) : P.left;
+  }
+  function askNotify() { if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* ignore */ } } }
   function pomoStart() {
-    if (!P.running) { P.endsAt = Date.now() + P.left * 1000; P.running = true; if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* ignore */ } } }
+    if (!P.running) {
+      if (P.mode === 'free') P.startAt = Date.now(); else P.endsAt = Date.now() + P.left * 1000;
+      P.running = true; askNotify();
+    }
     save(); OS.emit('pomo');
   }
-  function pomoPause() { if (P.running) { P.left = pomoLeft(); P.running = false; save(); OS.emit('pomo'); } }
-  function pomoSet(mode) { P.mode = mode; P.running = false; P.left = modeSecs(mode); save(); OS.emit('pomo'); }
+  function pomoPause() {
+    if (!P.running) return;
+    if (P.mode === 'free') P.acc = freeElapsed(); else P.left = pomoLeft();
+    P.running = false; save(); OS.emit('pomo');
+  }
+  function pomoSet(mode) { P.mode = mode; P.running = false; P.acc = 0; P.left = modeSecs(mode); P.plan = P.left; save(); OS.emit('pomo'); }
+  /* change this session only: +/- seconds */
+  function pomoAdjust(sec) {
+    if (P.mode === 'free') return;
+    if (P.running) { P.endsAt = Math.max(Date.now() + 5000, P.endsAt + sec * 1000); P.plan = Math.max(60, planSecs() + sec); }
+    else { P.left = Math.max(60, P.left + sec); P.plan = Math.max(P.left, 60); }
+    save(); OS.emit('pomo');
+  }
+  /* apply a changed duration setting to an idle timer */
+  function pomoResync() { if (!P.running && P.mode !== 'free' && P.left === P.plan) { P.left = P.plan = modeSecs(P.mode); } else if (!P.running && P.mode !== 'free') { P.left = P.plan = modeSecs(P.mode); } save(); OS.emit('pomo'); }
   function logSession(min, src) {
     if (min < 1) return;
-    S.sessions.push({ id: uid(), date: today(), skillId: P.skillId || '', minutes: Math.round(min), note: P.label || '', src: src || 'pomodoro', at: Date.now() });
+    var m = Math.round(min), t = P.taskId ? byId(S.tasks, P.taskId) : null;
+    S.sessions.push({ id: uid(), date: today(), skillId: P.skillId || '', taskId: P.taskId || '', minutes: m, note: P.label || (t ? t.title : ''), src: src || 'pomodoro', at: Date.now() });
+    if (t) t.spent = (t.spent || 0) + m;
   }
   function pomoFinishEarly() {
+    if (P.mode === 'free') {
+      var el = freeElapsed() / 60;
+      if (el < 1) { toast('لم يمضِ دقيقة بعد.'); return; }
+      logSession(el, 'timer'); toast('سُجّل ' + fmtMin(el) + '.'); pomoSet('free'); OS.emit('data'); return;
+    }
     if (P.mode !== 'work') { pomoSet('work'); return; }
-    var elapsed = (modeSecs('work') - pomoLeft()) / 60;
+    var elapsed = (planSecs() - pomoLeft()) / 60;
     if (elapsed < 1) { toast('لم يمضِ دقيقة بعد.'); return; }
     logSession(elapsed, 'pomodoro');
     toast('سُجّل ' + fmtMin(elapsed) + '.');
-    pomoSet('work');
+    pomoSet('work'); OS.emit('data');
   }
-  function beep() {
-    if (!S.settings.sound) return;
+  function beep(test) {
+    if (!S.settings.sound && !test) return;
     try {
-      var c = new (window.AudioContext || window.webkitAudioContext)();
+      var c = new (window.AudioContext || window.webkitAudioContext)(), peak = Math.max(0.02, (S.settings.vol == null ? 70 : S.settings.vol) / 100 * 0.45);
       [0, 0.28, 0.56].forEach(function (t, i) {
         var o = c.createOscillator(), g = c.createGain();
         o.frequency.value = 660 + i * 110; o.connect(g); g.connect(c.destination);
         g.gain.setValueAtTime(0.0001, c.currentTime + t);
-        g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + t + 0.03);
+        g.gain.exponentialRampToValueAtTime(peak, c.currentTime + t + 0.03);
         g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + t + 0.24);
         o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.26);
       });
     } catch (e) { /* ignore */ }
   }
   function pomoComplete() {
-    var was = P.mode;
-    if (was === 'work') { logSession(S.settings.work, 'pomodoro'); P.cycle++; }
+    var was = P.mode, mins = Math.round(planSecs() / 60);
+    if (was === 'work') { logSession(planSecs() / 60, 'pomodoro'); P.cycle++; }
     beep();
-    var msg = was === 'work' ? 'انتهت جلسة التركيز. سُجّلت ' + S.settings.work + ' دقيقة.' : 'انتهت الاستراحة. جاهز للجلسة التالية؟';
+    var msg = was === 'work' ? 'انتهت جلسة التركيز. سُجّلت ' + mins + ' دقيقة.' : 'انتهت الاستراحة. جاهز للجلسة التالية؟';
     toast(msg);
-    try { if (window.Notification && Notification.permission === 'granted') new Notification('Life OS', { body: msg }); } catch (e) { /* ignore */ }
-    var next = was === 'work' ? (P.cycle % 4 === 0 ? 'long' : 'short') : 'work';
-    P.mode = next; P.left = modeSecs(next); P.running = false;
-    if (S.settings.autoStart) { P.endsAt = Date.now() + P.left * 1000; P.running = true; }
+    try { if (window.Notification && Notification.permission === 'granted') new Notification('مدار', { body: msg }); } catch (e) { /* ignore */ }
+    var every = Math.max(1, S.settings.longEvery || 4);
+    var next = was === 'work' ? (P.cycle % every === 0 ? 'long' : 'short') : 'work';
+    P.mode = next; P.left = modeSecs(next); P.plan = P.left; P.running = false;
+    if (next === 'work' ? S.settings.autoFocus : S.settings.autoBreak) { P.endsAt = Date.now() + P.left * 1000; P.running = true; }
     save(); OS.emit('pomo'); OS.emit('data');
   }
   setInterval(function () {
-    if (P.running && pomoLeft() <= 0) pomoComplete();
+    if (P.running && P.mode !== 'free' && pomoLeft() <= 0) pomoComplete();
     OS.emit('tick');
   }, 500);
-  function clock(sec) { return p2(Math.floor(sec / 60)) + ':' + p2(sec % 60); }
+  function clock(sec) { return sec >= 3600 ? Math.floor(sec / 3600) + ':' + p2(Math.floor(sec % 3600 / 60)) + ':' + p2(sec % 60) : p2(Math.floor(sec / 60)) + ':' + p2(sec % 60); }
+  function paintYear() {
+    var T = timeInfo(), chip = $('#yearchip'), card = $('#yearcard');
+    if (chip) chip.textContent = 'أسبوع ' + T.week + ' · ' + T.pct.toFixed(0) + '%';
+    if (card) {
+      card.textContent = '';
+      card.append(h('div', { class: 'yc-t' }, h('b', { text: T.year }), h('span', { text: 'أسبوع ' + T.week + ' من ' + T.weeks })),
+        h('div', { class: 'bar' }, h('i', { style: { width: T.pct.toFixed(1) + '%' } })),
+        h('small', { text: 'انقضى ' + T.pct.toFixed(1) + '% · تبقّى ' + T.left + ' يوماً' }));
+    }
+  }
   OS.on('tick', function () {
+    if (!paintYear.last || Date.now() - paintYear.last > 30000) { paintYear.last = Date.now(); paintYear(); }
     var left = pomoLeft();
     var pill = $('#pomo-pill');
     if (pill) {
       pill.textContent = (P.running ? '● ' : '') + clock(left);
       pill.classList.toggle('on', P.running);
     }
-    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : 'Life OS | Youssef Amir';
+    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : 'مدار | Youssef Amir';
   });
-  OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs };
+  OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs, plan: planSecs, adjust: pomoAdjust, resync: pomoResync, beep: beep };
+
+  /* ---------- accent colour (user-chosen) ---------- */
+  var ACCENTS = [['تيل', '#0F766E', '#2DD4BF'], ['أزرق', '#1D4ED8', '#7FA6FF'], ['بنفسجي', '#6D3FD6', '#B79CFF'], ['عنبري', '#B45309', '#F4B65A'], ['وردي', '#BE185D', '#F58AB0'], ['أخضر', '#15803D', '#5FD68B'], ['أحمر', '#B91C1C', '#FF8A80']];
+  function lum(hex) {
+    var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function applyTheme() {
+    var root = document.documentElement, st = root.style, dark = root.dataset.theme === 'dark', a = S.settings.accent, col = '';
+    ['--accent', '--on-accent', '--teal', '--h1', '--h2', '--h3', '--h4'].forEach(function (k) { st.removeProperty(k); });
+    if (!a) return;
+    if (/^#[0-9a-f]{6}$/i.test(a)) col = a;
+    else { var pr = ACCENTS[+a]; if (pr) col = dark ? pr[2] : pr[1]; }
+    if (!col) return;
+    st.setProperty('--accent', col); st.setProperty('--teal', col);
+    st.setProperty('--on-accent', lum(col) > 0.38 ? '#10161A' : '#FFFFFF');
+    st.setProperty('--h4', col);
+    st.setProperty('--h3', 'color-mix(in srgb, ' + col + ' 70%, var(--h0))');
+    st.setProperty('--h2', 'color-mix(in srgb, ' + col + ' 45%, var(--h0))');
+    st.setProperty('--h1', 'color-mix(in srgb, ' + col + ' 22%, var(--h0))');
+  }
+  OS.applyTheme = applyTheme;
 
   /* ---------- shell + router ---------- */
   var NAV = [
-    ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'],
+    ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'], ['goals', 'الأهداف والمواعيد', '◎'],
     ['habits', 'العادات', '↻'], ['skills', 'المهارات والدراسة', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
-    ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
+    ['review', 'المراجعة الأسبوعية', '✔'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
   var current = 'today', arg = null;
   function route() {
@@ -362,6 +447,7 @@
       { k: 'time', label: 'الوقت (اختياري)', type: 'time' },
       { k: 'repeat', label: 'التكرار', type: 'select', options: [['none', 'بدون'], ['daily', 'يومياً'], ['weekly', 'أسبوعياً'], ['monthly', 'شهرياً']], def: 'none' },
       { k: 'prio', label: 'الأولوية', type: 'select', options: [['0', 'عادية'], ['1', 'مهمة'], ['2', 'عاجلة']], def: '0' },
+      { k: 'est', label: 'الوقت المقدَّر (دقائق)', type: 'number', def: 0 },
       { k: 'areaId', label: 'المجال', type: 'select', options: areaOptions() },
       { k: 'projectId', label: 'المشروع', type: 'select', options: projectOptions() },
       { k: 'notes', label: 'ملاحظات', type: 'textarea', full: true }
@@ -369,7 +455,7 @@
   };
   function addTask(o) {
     if (!o.title) return null;
-    var t = { id: uid(), title: o.title, date: o.date || '', time: o.time || '', repeat: o.repeat || 'none', prio: +o.prio || 0, areaId: o.areaId || '', projectId: o.projectId || '', notes: o.notes || '', status: o.status || 'todo', doneDates: [], created: Date.now() };
+    var t = { id: uid(), title: o.title, date: o.date || '', time: o.time || '', repeat: o.repeat || 'none', prio: +o.prio || 0, areaId: o.areaId || '', projectId: o.projectId || '', notes: o.notes || '', est: +o.est || 0, spent: 0, status: o.status || 'todo', doneDates: [], created: Date.now() };
     S.tasks.push(t); save(); return t;
   }
   function taskFields(initial, onSave, onDelete) {
@@ -380,7 +466,7 @@
       var el;
       if (f.type === 'textarea') el = h('textarea', { rows: 2, dir: 'auto' });
       else if (f.type === 'select') { el = h('select'); f.options.forEach(function (o) { el.append(h('option', { value: o[0], text: o[1] })); }); }
-      else el = h('input', { type: f.type || 'text', dir: f.type ? 'ltr' : 'auto' });
+      else el = h('input', { type: f.type || 'text', dir: f.type ? 'ltr' : 'auto', min: f.type === 'number' ? 0 : null });
       el.value = String(val); inputs[f.k] = el;
       grid.append(h('label', { class: 'field' + (f.full ? ' full' : '') }, h('span', { text: f.label }), el));
     });
@@ -399,7 +485,7 @@
   }
   function editTask(t) {
     var dlg = modal('تعديل المهمة', taskFields(t, function (o) {
-      Object.assign(t, o, { prio: +o.prio || 0 }); save(); dlg.close(); render();
+      Object.assign(t, o, { prio: +o.prio || 0, est: +o.est || 0 }); save(); dlg.close(); render();
     }, function () { confirmBox('حذف هذه المهمة؟', function () { S.tasks.splice(S.tasks.indexOf(t), 1); save(); dlg.close(); render(); }); }), [], { noFocus: true });
   }
   function studyFields(done, preset) {
@@ -436,7 +522,8 @@
     tasksOn: tasksOn, overdue: overdue, byId: byId, areaOf: areaOf, skillMinutes: skillMinutes, minutesByDay: minutesByDay, habitStreak: habitStreak,
     toast: toast, modal: modal, confirmBox: confirmBox, form: form, quickAdd: quickAdd, editTask: editTask, addTask: addTask, taskFields: taskFields,
     openStudy: openStudy, areaOptions: areaOptions, projectOptions: projectOptions, skillOptions: skillOptions, AREA_COLORS: AREA_COLORS,
-    seed: seed, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
+    weekOrder: weekOrder, dayIdx: dayIdx, isoWeek: isoWeek, weeksInYear: weeksInYear, weekNo: weekNo, isoMonday: isoMonday, timeInfo: timeInfo,
+    seed: seed, ACCENTS: ACCENTS, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
     reset: function (d) { OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow(); }
   };
   Object.defineProperty(OS.u, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
@@ -444,15 +531,20 @@
 
   /* ---------- boot ---------- */
   function boot() {
+    applyTheme();
     var nav = $('#nav');
     NAV.forEach(function (n) { nav.append(h('a', { href: '#' + n[0], 'data-v': n[0] }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] }))); });
     $('#add').addEventListener('click', function () { quickAdd(); });
     $('#fab').addEventListener('click', function () { quickAdd(); });
     $('#menu').addEventListener('click', function () { $('#side').classList.toggle('open'); });
     $('#pomo-pill').addEventListener('click', function () { OS.go('pomodoro'); });
+    $('#yearchip').addEventListener('click', function () { OS.go('today'); });
+    OS.focusMode = function (on) { document.body.classList.toggle('focus', on); };
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('focus')) OS.focusMode(false); });
     $('#theme').addEventListener('click', function () {
       var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch (e) { /* ignore */ }
+      applyTheme();
     });
     $('#q').addEventListener('input', function (e) { search(e.target.value); });
     document.addEventListener('click', function (e) { if (!e.target.closest('.search-wrap')) $('#results').hidden = true; });

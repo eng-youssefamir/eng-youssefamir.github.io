@@ -29,8 +29,8 @@
 
   var STATE = { 'done': 'Done', 'in-progress': 'In progress', 'next': 'Next', 'later': 'Later' };
   var BOOK_STATUS = { reading: 'Reading', read: 'Read', next: 'Up next' };
-  var COVER_COLORS = ['#7B1E36', '#1F4FD1', '#0B7A75', '#B85C12', '#6B3FB8', '#C2307F', '#1F8A5F', '#222B33', '#8A5A2B', '#0E86B0'];
-  var PAGE_COLORS = { index: '#7B1E36', about: '#0B7A75', projects: '#2B55D6', library: '#B85C12', blog: '#6B3FB8', certificates: '#1F8A5F', contact: '#0E86B0', log: '#D1435B', services: '#9A6B00' };
+  var COVER_COLORS = ['#A1204A', '#1F4FD1', '#0B7A75', '#B85C12', '#6B3FB8', '#C2307F', '#1F8A5F', '#1B2233', '#8A5A2B', '#0E86B0'];
+  var PAGE_COLORS = { index: '#A1204A', about: '#0B7A75', projects: '#2B55D6', library: '#B85C12', blog: '#6B3FB8', certificates: '#1F8A5F', contact: '#0E86B0', log: '#D1435B', services: '#9A6B00' };
 
   /* ---------- helpers ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -814,7 +814,7 @@
     mesh.innerHTML = '<i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="grid"></i>';
     document.body.insertBefore(mesh, document.body.firstChild);
     var cx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, nodes = [], packets = [], pulses = [], waves = [], mouse = { x: -999, y: -999, on: false }, scrollY0 = 0;
-    var cols = { a: '#7B1E36', b: '#D99A1E', dark: false };
+    var cols = { a: '#A1204A', b: '#D99A1E', dark: false };
     function readColors() {
       var cs = getComputedStyle(document.body);
       cols.a = cs.getPropertyValue('--accent').trim() || cols.a;

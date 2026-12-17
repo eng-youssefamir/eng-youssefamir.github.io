@@ -1,4 +1,4 @@
-/* os-views.js: every page of the private Life OS */
+/* os-views.js: every page of Madar (مدار), the private life dashboard */
 (function () {
   'use strict';
   var OS = window.OS, U = OS.u, h = U.h, svg = U.svg, V = OS.views;
@@ -37,6 +37,7 @@
     if (t.time) meta.append(h('span', { class: 'tag', text: t.time }));
     if (U.isRep(t)) meta.append(h('span', { class: 'tag', text: '↻' }));
     if (t.prio === 2) meta.append(h('span', { class: 'tag hot', text: 'عاجلة' })); else if (t.prio === 1) meta.append(h('span', { class: 'tag warm', text: 'مهمة' }));
+    if (t.est || t.spent) meta.append(h('span', { class: 'tag' + (t.est && t.spent > t.est ? ' hot' : ''), text: '⏱ ' + (t.spent || 0) + (t.est ? '/' + t.est : '') + ' د' }));
     if (proj) meta.append(h('span', { class: 'tag', text: proj.name }));
     if (t.date && ds && t.date !== ds && !U.isRep(t)) meta.append(h('span', { class: 'tag', text: U.nice(t.date) }));
     return h('div', { class: 'trow' + (done ? ' done' : ''), style: a ? { '--c': a.color } : {} },
@@ -81,6 +82,77 @@
     return box;
   }
 
+
+  /* ---------- year / week widgets ---------- */
+  function weekStrip(compact) {
+    var T = U.timeInfo(), mm = U.minutesByDay(), box = h('div', { class: 'wstrip' + (compact ? ' compact' : '') });
+    for (var i = 1; i <= T.weeks; i++) {
+      var st = U.addDays(U.isoMonday(T.weekYear, i), -2), m = 0;
+      for (var d = 0; d < 7; d++) m += mm[U.addDays(st, d)] || 0;
+      var lvl = m ? Math.min(4, Math.ceil(m / 300)) : 0;
+      box.append(h('button', { class: 'wc ' + (i < T.week ? 'past' : i === T.week ? 'cur' : 'fut') + ' l' + lvl, type: 'button', title: 'أسبوع ' + i + ' · ' + U.nice(st) + (m ? ' · ' + U.fmtMin(m) : ''), 'aria-label': 'أسبوع ' + i,
+        onclick: (function (s) { return function () { OS.go('review/' + s); }; })(st) }, compact ? '' : String(i)));
+    }
+    return box;
+  }
+  function miniBar(label, pct) { return h('div', { class: 'mb2' }, h('span', { text: label }), bar(pct), h('b', { text: pct.toFixed(0) + '%' })); }
+  function yearCard() {
+    var T = U.timeInfo();
+    return h('section', { class: 'card yearc' },
+      h('div', { class: 'yc-top' },
+        h('div', null, h('div', { class: 'yc-big' }, h('b', { text: String(T.year) }), h('span', { text: 'الأسبوع ' + T.week + ' من ' + T.weeks })), h('small', { class: 'muted', text: 'اليوم ' + T.doy + ' من ' + T.days + ' · تبقّى ' + T.left + ' يوماً على نهاية العام' })),
+        h('div', { class: 'yc-pct' }, h('b', { text: T.pct.toFixed(1) + '%' }), h('small', { text: 'انقضى من العام' }))),
+      h('div', { class: 'bar thick' }, h('i', { style: { width: T.pct.toFixed(1) + '%' } })),
+      h('div', { class: 'yc-mini' }, miniBar('هذا الأسبوع', T.weekPct), miniBar(T.month, T.monthPct)),
+      weekStrip(true));
+  }
+  function backupBanner() {
+    var st = S().settings, has = S().tasks.length || S().sessions.length || S().notes.length, age = (Date.now() - (st.lastBackup || S().created || Date.now())) / 864e5;
+    if (!has || age < 7) return null;
+    return h('div', { class: 'banner' }, h('span', { text: 'مرّ ' + Math.floor(age) + ' يوماً على آخر نسخة احتياطية. بياناتك محفوظة في هذا المتصفح فقط.' }), btn('صدّر نسخة الآن', function () { OS.go('settings'); }, 'primary'));
+  }
+  function pickFocus(td) {
+    var cur = (S().focus[td] || []).slice(), seen = {}, cands = [];
+    U.tasksOn(td).concat(U.overdue(), S().tasks.filter(function (t) { return !U.isRep(t) && !t.date && t.status !== 'done'; })).forEach(function (t) {
+      if (!seen[t.id] && !U.isDone(t, td)) { seen[t.id] = 1; cands.push(t); }
+    });
+    var box = h('div', { class: 'tlist' });
+    if (!cands.length) box.append(h('p', { class: 'muted', text: 'لا مهام مفتوحة. أضف مهمة أولاً.' }));
+    cands.forEach(function (t) {
+      var cb = h('input', { type: 'checkbox' }); cb.checked = cur.indexOf(t.id) > -1;
+      cb.addEventListener('change', function () {
+        if (cb.checked) { if (cur.length >= 3) { cb.checked = false; U.toast('الحد الأقصى ثلاث مهام.'); return; } cur.push(t.id); } else cur.splice(cur.indexOf(t.id), 1);
+      });
+      box.append(h('label', { class: 'pick' }, cb, h('span', { text: t.title, dir: 'auto' })));
+    });
+    U.modal('أهم 3 أولويات اليوم', box, [{ label: 'تم', cls: 'primary', fn: function () {
+      S().focus[td] = cur;
+      Object.keys(S().focus).forEach(function (k) { if (k < U.addDays(td, -60)) delete S().focus[k]; });
+      save(); rerender();
+    } }], { noFocus: true });
+  }
+  function focusCard(td) {
+    var ids = (S().focus[td] || []).filter(function (id) { return U.byId(S().tasks, id); }), box = h('div', { class: 'tlist' });
+    ids.forEach(function (id) { box.append(taskRow(U.byId(S().tasks, id), td)); });
+    if (!ids.length) box.append(h('p', { class: 'muted', text: 'اختر حتى ثلاث مهام تصنع يومك. ما سواها إضافة.' }));
+    return card('أهم 3 أولويات اليوم', box, btn(ids.length ? 'تغيير' : 'اختر', function () { pickFocus(td); }));
+  }
+  function moodCard(td) {
+    var cur = S().mood[td] || {};
+    function row(label, key, icons) {
+      var g = h('div', { class: 'mbtns' });
+      icons.forEach(function (ic, i) {
+        g.append(h('button', { class: 'mb' + (cur[key] === i + 1 ? ' on' : ''), type: 'button', 'aria-label': label + ' ' + (i + 1), 'aria-pressed': String(cur[key] === i + 1), onclick: function () {
+          var o = S().mood[td] || (S().mood[td] = {}); o[key] = o[key] === i + 1 ? 0 : i + 1; save(); rerender();
+        } }, ic));
+      });
+      return h('div', { class: 'mrow' }, h('span', { text: label }), g);
+    }
+    var note = h('input', { type: 'text', dir: 'auto', placeholder: 'سطر واحد عن يومك (اختياري)', value: cur.note || '' });
+    note.addEventListener('change', function () { var o = S().mood[td] || (S().mood[td] = {}); o.note = note.value.trim(); save(); });
+    return card('كيف حالك اليوم؟', h('div', { class: 'mood' }, row('المزاج', 'mood', ['😞', '😕', '😐', '🙂', '😄']), row('الطاقة', 'energy', ['1', '2', '3', '4', '5']), note));
+  }
+
   /* ================= TODAY ================= */
   V.today = function (root) {
     var td = U.today(), hr = new Date().getHours();
@@ -91,6 +163,8 @@
     var hb = S().habits, hbDone = hb.filter(function (x) { return x.log[td]; }).length;
     var pomos = S().sessions.filter(function (x) { return x.date === td && x.src === 'pomodoro'; }).length;
     root.append(head(greet + ' يا يوسف', U.nice(td), [btn('+ مهمة', function () { U.quickAdd('task'); }, 'primary'), btn('سجّل وقت دراسة', function () { U.openStudy(); })]));
+    var bb = backupBanner(); if (bb) root.append(bb);
+    root.append(yearCard());
     root.append(h('div', { class: 'stats' },
       stat('مهام اليوم', doneN + ' / ' + tasks.length, od.length ? od.length + ' متأخرة' : 'لا متأخرات', tasks.length ? doneN / tasks.length * 100 : 0),
       stat('العادات', hbDone + ' / ' + hb.length, null, hb.length ? hbDone / hb.length * 100 : 0),
@@ -102,6 +176,7 @@
     if (od.length) { list.append(h('h3', { class: 'gh bad', text: 'متأخرة' })); od.forEach(function (t) { list.append(taskRow(t, t.date)); }); list.append(h('h3', { class: 'gh', text: 'اليوم' })); }
     if (!tasks.length) list.append(empty('لا مهام لليوم. أضف أول مهمة من الأسفل.'));
     tasks.forEach(function (t) { list.append(taskRow(t, td)); });
+    left.append(focusCard(td));
     left.append(card('مهام اليوم', h('div', null, list, inlineAdd('أضف مهمة لليوم واضغط Enter', function (v) { U.addTask({ title: v, date: td }); rerender(); }))));
 
     var hl = h('div', { class: 'hlist' });
@@ -110,6 +185,7 @@
       var on = !!x.log[td];
       hl.append(h('button', { class: 'hpill' + (on ? ' on' : ''), type: 'button', onclick: function () { if (on) delete x.log[td]; else x.log[td] = 1; save(); rerender(); } }, h('i', { text: on ? '✓' : '' }), h('span', { text: x.name, dir: 'auto' }), h('small', { text: U.habitStreak(x) ? '🔥' + U.habitStreak(x) : '' })));
     });
+    right.append(moodCard(td));
     right.append(card('عادات اليوم', hl));
 
     var P = S().pomo, pc = h('div', { class: 'pmini' }, h('div', { class: 'pclock', id: 'mini-clock', text: OS.pomo.clock(OS.pomo.left()) }), h('div', { class: 'pbtns' },
@@ -134,7 +210,7 @@
     if (arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) { cal.date = arg; cal.mode = 'week'; }
     if (!cal.date) cal.date = U.today();
     var td = U.today(), cur = U.parse(cal.date);
-    var title = cal.mode === 'month' ? U.MONTHS[cur.getMonth()] + ' ' + cur.getFullYear() : 'أسبوع ' + U.nice(U.weekStart(cal.date));
+    var title = cal.mode === 'month' ? U.MONTHS[cur.getMonth()] + ' ' + cur.getFullYear() : 'أسبوع ' + U.weekNo(cal.date)[1] + ' · ' + U.nice(U.weekStart(cal.date));
     function step(n) {
       var d = U.parse(cal.date);
       if (cal.mode === 'month') { d.setDate(1); d.setMonth(d.getMonth() + n); } else d.setDate(d.getDate() + 7 * n);
@@ -144,7 +220,7 @@
       h('div', { class: 'seg' }, btn('شهر', function () { cal.mode = 'month'; rerender(); }, cal.mode === 'month' ? 'on' : ''), btn('أسبوع', function () { cal.mode = 'week'; rerender(); }, cal.mode === 'week' ? 'on' : '')),
       btn('›', function () { step(-1); }, 'ic'), btn('اليوم', function () { cal.date = td; rerender(); }), btn('‹', function () { step(1); }, 'ic'), btn('+ مهمة', function () { U.quickAdd('task'); }, 'primary')]));
     var hdr = h('div', { class: 'cal-h' });
-    [6, 0, 1, 2, 3, 4, 5].forEach(function (d) { hdr.append(h('span', { text: U.DAYS[d] })); });
+    U.weekOrder().forEach(function (d) { hdr.append(h('span', { text: U.DAYS[d] })); });
     var grid = h('div', { class: 'cal-g ' + cal.mode });
     var start, count;
     if (cal.mode === 'month') { var f = U.parse(cal.date); f.setDate(1); start = U.weekStart(U.ymd(f)); var last = new Date(f.getFullYear(), f.getMonth() + 1, 0); count = Math.ceil((Math.round((last - U.parse(start)) / 864e5) + 1) / 7) * 7; }
@@ -155,6 +231,7 @@
       var out = cal.mode === 'month' && d.getMonth() !== cur.getMonth();
       var cell = h('div', { class: 'cell' + (ds === td ? ' today' : '') + (out ? ' out' : ''), tabindex: 0, role: 'button', 'aria-label': U.nice(ds), onclick: function (x) { return function () { dayModal(x); }; }(ds), onkeydown: function (x) { return function (e) { if (e.key === 'Enter') dayModal(x); }; }(ds) },
         h('div', { class: 'cn' }, h('b', { text: d.getDate() }), mins[ds] ? h('small', { text: U.fmtMin(mins[ds]) }) : null));
+      if (cal.mode === 'month' && i % 7 === 0) cell.append(h('span', { class: 'wk', text: 'أ' + U.weekNo(ds)[1] }));
       var max = cal.mode === 'week' ? 12 : 3;
       ts.slice(0, max).forEach(function (t) {
         var a = U.areaOf(t.areaId);
@@ -224,7 +301,7 @@
   };
 
   /* ================= PROJECTS ================= */
-  var COLS = [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']];
+  function cols() { var c = S().settings.columns; return c && c.length >= 2 ? c : [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']]; }
   V.projects = function (root, arg) {
     var proj = arg && U.byId(S().projects, arg);
     if (proj) return projectBoard(root, proj);
@@ -254,7 +331,7 @@
   function projectBoard(root, p) {
     root.append(head(p.name, p.desc || 'مشروع', [btn('→ كل المشاريع', function () { OS.go('projects'); }), btn('تعديل', function () { editProject(p); })]));
     var board = h('div', { class: 'board' });
-    COLS.forEach(function (c) {
+    cols().forEach(function (c) {
       var ts = S().tasks.filter(function (t) { return t.projectId === p.id && (t.status || 'todo') === c[0]; });
       var list = h('div', { class: 'klist', 'data-col': c[0] });
       list.addEventListener('dragover', function (e) { e.preventDefault(); list.classList.add('over'); });
@@ -267,7 +344,7 @@
       ts.forEach(function (t) {
         var k = h('div', { class: 'kcard', draggable: 'true' }, h('button', { class: 'kt', type: 'button', text: t.title, dir: 'auto', onclick: function () { U.editTask(t); } }),
           h('div', { class: 'kmeta' }, t.date ? h('span', { class: 'tag', text: U.nice(t.date) }) : null, t.prio === 2 ? h('span', { class: 'tag hot', text: 'عاجلة' }) : null,
-            h('span', { class: 'kmove' }, COLS.map(function (m) { return m[0] === c[0] ? null : h('button', { class: 'mini', type: 'button', title: m[1], onclick: function () { t.status = m[0]; t.doneAt = m[0] === 'done' ? Date.now() : 0; save(); rerender(); } }, m[1]); }))));
+            h('span', { class: 'kmove' }, cols().map(function (m) { return m[0] === c[0] ? null : h('button', { class: 'mini', type: 'button', title: m[1], onclick: function () { t.status = m[0]; t.doneAt = m[0] === 'done' ? Date.now() : 0; save(); rerender(); } }, m[1]); }))));
         k.addEventListener('dragstart', function (e) { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; });
         list.append(k);
       });
@@ -306,7 +383,7 @@
   V.skills = function (root) {
     var td = U.today(), ws = U.weekStart(td), total = U.skillMinutes(), wk = U.skillMinutes(null, ws, td);
     root.append(head('المهارات والدراسة', 'سجّل كل ساعة تتعلمها وشاهد تقدمك', [btn('+ مهارة', function () { editSkill(); }), btn('سجّل وقت دراسة', function () { U.openStudy(); }, 'primary')]));
-    root.append(h('div', { class: 'stats' }, stat('الإجمالي', U.hours(total) + ' ساعة', S().sessions.length + ' جلسة'), stat('هذا الأسبوع', U.fmtMin(wk), 'منذ السبت'), stat('اليوم', U.fmtMin(U.skillMinutes(null, td, td)), 'الهدف ' + U.fmtMin(S().settings.dailyGoal), U.skillMinutes(null, td, td) / S().settings.dailyGoal * 100), stat('المهارات', String(S().skills.length))));
+    root.append(h('div', { class: 'stats' }, stat('الإجمالي', U.hours(total) + ' ساعة', S().sessions.length + ' جلسة'), stat('هذا الأسبوع', U.fmtMin(wk), 'الهدف ' + U.fmtMin(S().settings.weeklyGoal || 0), (S().settings.weeklyGoal ? wk / S().settings.weeklyGoal * 100 : null)), stat('اليوم', U.fmtMin(U.skillMinutes(null, td, td)), 'الهدف ' + U.fmtMin(S().settings.dailyGoal), U.skillMinutes(null, td, td) / S().settings.dailyGoal * 100), stat('المهارات', String(S().skills.length))));
     if (!S().skills.length) root.append(empty('أضف مهارة تتعلمها لتبدأ بتسجيل الوقت.', btn('أضف مهارة', function () { editSkill(); }, 'primary')));
     var g = h('div', { class: 'cards' });
     S().skills.forEach(function (s) {
@@ -350,30 +427,55 @@
 
   /* ================= POMODORO ================= */
   V.pomodoro = function (root) {
-    var P = S().pomo, PO = OS.pomo;
-    root.append(head('بومودورو', 'كل جلسة تركيز تُسجَّل تلقائياً في وقت الدراسة'));
+    var P = S().pomo, PO = OS.pomo, st = S().settings, free = P.mode === 'free';
+    root.append(head('المؤقت', 'ضبط كل شيء بنفسك: المدة والاستراحات والتشغيل التلقائي. كل جلسة تُسجَّل في وقت الدراسة'));
     var seg = h('div', { class: 'seg' });
-    ['work', 'short', 'long'].forEach(function (m) { seg.append(btn(PO.MODE_NAME[m], function () { if (P.running) { U.toast('أوقف المؤقت أولاً.'); return; } PO.set(m); }, P.mode === m ? 'on' : '')); });
+    ['work', 'short', 'long', 'free'].forEach(function (m) { seg.append(btn(PO.MODE_NAME[m], function () { if (P.running) { U.toast('أوقف المؤقت أولاً.'); return; } PO.set(m); }, P.mode === m ? 'on' : '')); });
     var R = 120, C = 2 * Math.PI * R, ring = svg('circle', { cx: 140, cy: 140, r: R, class: 'ring-f', 'stroke-dasharray': C, transform: 'rotate(-90 140 140)' });
     var clock = svg('text', { x: 140, y: 152, 'text-anchor': 'middle', class: 'ring-t' }, PO.clock(PO.left()));
     var big = svg('svg', { viewBox: '0 0 280 280', class: 'ring', role: 'timer', 'aria-label': 'مؤقت' }, svg('circle', { cx: 140, cy: 140, r: R, class: 'ring-b' }), ring, clock);
     function paint() {
-      var left = PO.left(), tot = PO.secs(P.mode);
+      var left = PO.left(), tot = PO.plan();
       clock.textContent = PO.clock(left);
-      ring.setAttribute('stroke-dashoffset', C * (1 - (tot - left) / tot));
+      ring.setAttribute('stroke-dashoffset', free ? (P.running ? C * (1 - (left % 60) / 60) : C) : C * (1 - Math.max(0, tot - left) / Math.max(1, tot)));
     }
     paint();
     OS.tickHook = { el: big, fn: paint };
+
     var skill = h('select'); U.skillOptions().forEach(function (o) { skill.append(h('option', { value: o[0], text: o[0] ? o[1] : 'بدون مهارة محددة' })); }); skill.value = P.skillId || '';
     skill.addEventListener('change', function () { P.skillId = skill.value; save(); });
+    var task = h('select'); task.append(h('option', { value: '', text: 'بدون مهمة' }));
+    S().tasks.filter(function (t) { return !U.isRep(t) && t.status !== 'done'; }).forEach(function (t) { task.append(h('option', { value: t.id, text: t.title })); });
+    task.value = P.taskId || '';
+    task.addEventListener('change', function () { P.taskId = task.value; var t = U.byId(S().tasks, task.value); if (t && !P.label) { P.label = t.title; lab.value = t.title; } save(); });
     var lab = h('input', { type: 'text', dir: 'auto', placeholder: 'على ماذا ستركّز؟ (اختياري)', value: P.label || '' });
     lab.addEventListener('input', function () { P.label = lab.value; save(); });
-    var dots = h('div', { class: 'cyc' }); for (var i = 0; i < 4; i++) dots.append(h('i', { class: i < (P.cycle % 4) ? 'on' : '' }));
-    var ctr = h('div', { class: 'pctrl' }, btn(P.running ? 'إيقاف مؤقت' : (PO.left() < PO.secs(P.mode) ? 'متابعة' : 'ابدأ'), function () { if (P.running) PO.pause(); else PO.start(); }, 'primary big'),
-      btn(P.mode === 'work' ? 'إنهاء وتسجيل ما مضى' : 'تخطّ الاستراحة', function () { PO.finishEarly(); }), btn('إعادة', function () { PO.set(P.mode); }));
+    var every = Math.max(1, st.longEvery || 4), dots = h('div', { class: 'cyc' }); for (var i = 0; i < every; i++) dots.append(h('i', { class: i < (P.cycle % every) ? 'on' : '' }));
+    var adj = h('div', { class: 'adj' }, free ? null : [['−5', -300], ['−1', -60], ['+1', 60], ['+5', 300], ['+15', 900]].map(function (a) { return h('button', { class: 'mini', type: 'button', title: 'تغيير هذه الجلسة فقط', onclick: function () { PO.adjust(a[1]); } }, a[0]); }));
+    var ctr = h('div', { class: 'pctrl' }, btn(P.running ? 'إيقاف مؤقت' : (free ? (PO.left() > 0 ? 'متابعة' : 'ابدأ') : (PO.left() < PO.plan() ? 'متابعة' : 'ابدأ')), function () { if (P.running) PO.pause(); else PO.start(); }, 'primary big'),
+      btn(free ? 'إنهاء وتسجيل' : (P.mode === 'work' ? 'إنهاء وتسجيل ما مضى' : 'تخطّ الاستراحة'), function () { PO.finishEarly(); }), btn('إعادة', function () { PO.set(P.mode); }), btn('وضع التركيز', function () { OS.focusMode(true); U.toast('اضغط Esc للخروج من وضع التركيز.'); }));
+
+    /* every number is yours to set */
+    function num(label, k, a, b, unit) {
+      var i = h('input', { type: 'number', min: a, max: b, value: st[k], dir: 'ltr', 'aria-label': label });
+      i.addEventListener('change', function () { st[k] = U.clamp(Math.round(+i.value) || a, a, b); i.value = st[k]; save(); if (k === 'work' || k === 'short' || k === 'long') { if (!P.running) PO.resync(); } else rerender(); });
+      return h('label', { class: 'field' }, h('span', { text: label + (unit ? ' (' + unit + ')' : '') }), i);
+    }
+    function chk(label, k) { var i = h('input', { type: 'checkbox' }); i.checked = !!st[k]; i.addEventListener('change', function () { st[k] = i.checked; save(); }); return h('label', { class: 'field chk' }, i, h('span', { text: label })); }
+    var presets = h('div', { class: 'seg presets' });
+    [[25, 5, 15], [50, 10, 20], [90, 15, 30], [15, 3, 10], [45, 10, 25]].forEach(function (p) {
+      presets.append(btn(p[0] + ' / ' + p[1], function () { st.work = p[0]; st.short = p[1]; st.long = p[2]; save(); if (P.running) { U.toast('سيُطبَّق عند الجلسة التالية.'); } else PO.resync(); rerender(); }, st.work === p[0] && st.short === p[1] ? 'on' : ''));
+    });
+    var cfg = card('الضبط', h('div', null,
+      h('p', { class: 'muted', text: 'اختر نمطاً جاهزاً (تركيز / استراحة) أو اكتب أرقامك:' }), presets,
+      h('div', { class: 'fgrid cfg' }, num('التركيز', 'work', 1, 240, 'دقيقة'), num('استراحة قصيرة', 'short', 1, 90, 'دقيقة'), num('استراحة طويلة', 'long', 1, 120, 'دقيقة'), num('طويلة كل', 'longEvery', 1, 12, 'جلسات')),
+      chk('ابدأ الاستراحة تلقائياً', 'autoBreak'), chk('ابدأ جلسة التركيز التالية تلقائياً', 'autoFocus'), chk('صوت التنبيه', 'sound'),
+      h('div', { class: 'fgrid cfg' }, num('شدة الصوت', 'vol', 5, 100, '%')), h('div', { class: 'row-end' }, btn('جرّب الصوت', function () { PO.beep(true); }))));
     root.append(h('div', { class: 'pomo-view two even' },
-      h('section', { class: 'card pbig' }, seg, big, dots, ctr),
-      h('div', { class: 'col' }, card('الإعداد', h('div', { class: 'fgrid' }, h('label', { class: 'field full' }, h('span', { text: 'المهارة' }), skill), h('label', { class: 'field full' }, h('span', { text: 'التركيز' }), lab))),
+      h('section', { class: 'card pbig' }, seg, big, adj, dots, ctr),
+      h('div', { class: 'col' },
+        card('على ماذا تعمل؟', h('div', { class: 'fgrid' }, h('label', { class: 'field full' }, h('span', { text: 'المهارة (يُسجَّل الوقت عليها)' }), skill), h('label', { class: 'field full' }, h('span', { text: 'المهمة (يُحسب الوقت عليها)' }), task), h('label', { class: 'field full' }, h('span', { text: 'التركيز' }), lab))),
+        cfg,
         card('جلسات اليوم', todaySessions()))));
   };
   function todaySessions() {
@@ -506,6 +608,129 @@
     root.append(g);
   };
 
+  /* ================= GOALS + COUNTDOWNS ================= */
+  function daysTo(ds) { return Math.round((U.parse(ds) - U.parse(U.today())) / 864e5); }
+  function goalProg(g) {
+    if (g.type === 'skill') {
+      var m = U.skillMinutes(g.skillId), t = (g.targetHours || 0) * 60;
+      return { pct: t ? m / t * 100 : 0, text: U.hours(m) + ' من ' + (g.targetHours || 0) + ' ساعة' };
+    }
+    if (g.type === 'project') {
+      var ts = S().tasks.filter(function (x) { return x.projectId === g.projectId; }), dn = ts.filter(function (x) { return x.status === 'done'; }).length;
+      return { pct: ts.length ? dn / ts.length * 100 : 0, text: dn + ' من ' + ts.length + ' مهمة' };
+    }
+    return { pct: g.progress || 0, text: (g.progress || 0) + '%' };
+  }
+  V.goals = function (root) {
+    root.append(head('الأهداف والمواعيد', 'حوّل ما تريده إلى أرقام تراها تتقدم، وعُدّ الأيام نحو ما يهم', [btn('+ موعد', function () { editEvent(); }), btn('+ هدف', function () { editGoal(); }, 'primary')]));
+    var ev = S().events.slice().sort(function (a, b) { return a.date.localeCompare(b.date); });
+    if (ev.length) {
+      var eg = h('div', { class: 'cards evs' });
+      ev.forEach(function (e) {
+        var d = daysTo(e.date);
+        eg.append(h('button', { class: 'evcard' + (d < 0 ? ' past' : ''), type: 'button', onclick: function () { editEvent(e); } },
+          h('strong', { text: d < 0 ? '✓' : String(d) }), h('span', { class: 'evl', text: d < 0 ? 'مضى' : d === 0 ? 'اليوم!' : d === 1 ? 'يوم واحد' : 'يوماً' }),
+          h('b', { text: e.title, dir: 'auto' }), h('small', { class: 'muted', text: U.nice(e.date) + ' ' + U.parse(e.date).getFullYear() + (d > 30 ? ' · ' + Math.round(d / 7) + ' أسبوعاً' : '') })));
+      });
+      root.append(eg);
+    }
+    if (!S().goals.length) root.append(empty('الهدف الجيد له رقم وموعد. مثال: "100 ساعة Linux قبل التخرج".', btn('أضف أول هدف', function () { editGoal(); }, 'primary')));
+    var g = h('div', { class: 'cards' });
+    S().goals.forEach(function (x) {
+      var p = goalProg(x), a = U.areaOf(x.areaId), d = x.deadline ? daysTo(x.deadline) : null, done = p.pct >= 100;
+      var extra = null;
+      if (!x.type || x.type === 'manual') {
+        var r = h('input', { type: 'range', min: 0, max: 100, step: 5, value: x.progress || 0, 'aria-label': 'تقدم ' + x.title });
+        r.addEventListener('change', function () { x.progress = +r.value; save(); rerender(); });
+        extra = r;
+      }
+      g.append(h('div', { class: 'scard goal' + (done ? ' done' : ''), style: { '--c': a ? a.color : 'var(--accent)' } },
+        h('div', { class: 'sh' }, h('h3', { text: x.title, dir: 'auto' }), h('button', { class: 'mini', type: 'button', onclick: function () { editGoal(x); } }, 'تعديل')),
+        areaChip(x.areaId), bar(p.pct, a && a.color),
+        h('div', { class: 'srow' }, h('span', { text: p.text }), h('b', { text: Math.min(100, Math.round(p.pct)) + '%' })), extra,
+        d != null ? h('small', { class: d < 0 && !done ? 'bad' : 'muted', text: done ? 'تحقق ✓' : d < 0 ? 'تأخر ' + (-d) + ' يوماً' : 'تبقّى ' + d + ' يوماً (' + U.nice(x.deadline) + ')' }) : (done ? h('small', { class: 'muted', text: 'تحقق ✓' }) : null)));
+    });
+    root.append(g);
+  };
+  function editGoal(x) {
+    var isNew = !x; x = x || { title: '', type: 'manual', areaId: '', deadline: '', progress: 0, targetHours: 50, skillId: '', projectId: '' };
+    U.form(isNew ? 'هدف جديد' : 'تعديل الهدف', [
+      { k: 'title', label: 'الهدف', full: true }, { k: 'areaId', label: 'المجال', type: 'select', options: U.areaOptions() }, { k: 'deadline', label: 'الموعد النهائي', type: 'date' },
+      { k: 'type', label: 'كيف يُقاس التقدم؟', type: 'select', full: true, options: [['manual', 'يدوياً (أحرّك الشريط بنفسي)'], ['skill', 'تلقائياً من وقت دراسة مهارة'], ['project', 'تلقائياً من مهام مشروع']] },
+      { k: 'skillId', label: 'المهارة (للقياس من الوقت)', type: 'select', options: U.skillOptions() }, { k: 'targetHours', label: 'الساعات المطلوبة', type: 'number', min: 1 },
+      { k: 'projectId', label: 'المشروع (للقياس من المهام)', type: 'select', options: U.projectOptions() }, { k: 'progress', label: 'التقدم اليدوي %', type: 'number', min: 0, max: 100 }
+    ], x, function (o) {
+      if (!o.title) return false;
+      if (isNew) S().goals.push(Object.assign({ id: U.uid() }, o)); else Object.assign(x, o);
+      save(); rerender();
+    }, isNew ? null : function () { S().goals.splice(S().goals.indexOf(x), 1); save(); });
+  }
+  function editEvent(e) {
+    var isNew = !e; e = e || { title: '', date: '' };
+    U.form(isNew ? 'موعد جديد' : 'تعديل الموعد', [{ k: 'title', label: 'ماذا تعدّ له؟ (تخرج، مناقشة، سفر...)', full: true }, { k: 'date', label: 'التاريخ', type: 'date' }], e, function (o) {
+      if (!o.title || !o.date) { U.toast('اكتب العنوان والتاريخ.'); return false; }
+      if (isNew) S().events.push({ id: U.uid(), title: o.title, date: o.date }); else Object.assign(e, o);
+      save(); rerender();
+    }, isNew ? null : function () { S().events.splice(S().events.indexOf(e), 1); save(); });
+  }
+
+  /* ================= WEEKLY REVIEW ================= */
+  function weekStats(ws) {
+    var we = U.addDays(ws, 6), done = 0, per = {}, pom = 0, hb = 0, moods = [], days = {};
+    S().tasks.forEach(function (t) {
+      if (U.isRep(t)) (t.doneDates || []).forEach(function (d) { if (d >= ws && d <= we) done++; });
+      else if (t.status === 'done' && t.doneAt) { var d = U.ymd(new Date(t.doneAt)); if (d >= ws && d <= we) done++; }
+    });
+    S().sessions.forEach(function (x) {
+      if (x.date < ws || x.date > we) return;
+      per[x.skillId] = (per[x.skillId] || 0) + x.minutes; days[x.date] = 1;
+      if (x.src === 'pomodoro') pom++;
+    });
+    S().habits.forEach(function (x) { for (var i = 0; i < 7; i++) if (x.log[U.addDays(ws, i)]) hb++; });
+    for (var i = 0; i < 7; i++) { var m = S().mood[U.addDays(ws, i)]; if (m && m.mood) moods.push(m.mood); }
+    var tot = 0; Object.keys(per).forEach(function (k) { tot += per[k]; });
+    return { done: done, mins: tot, per: per, pom: pom, studyDays: Object.keys(days).length,
+      habit: S().habits.length ? hb / (S().habits.length * 7) * 100 : 0, mood: moods.length ? moods.reduce(function (a, b) { return a + b; }, 0) / moods.length : 0 };
+  }
+  function delta(a, b, unit) {
+    if (!b) return a ? 'جديد' : '';
+    var d = Math.round((a - b) / b * 100);
+    return (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '% عن الأسبوع الماضي';
+  }
+  V.review = function (root, arg) {
+    var ws = U.weekStart(arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : U.today()), we = U.addDays(ws, 6), wn = U.weekNo(ws), cur = weekStats(ws), prev = weekStats(U.addDays(ws, -7));
+    root.append(head('المراجعة الأسبوعية', 'أسبوع ' + wn[1] + ' من ' + wn[0] + ' · ' + U.nice(ws) + ' إلى ' + U.nice(we), [
+      btn('›', function () { OS.go('review/' + U.addDays(ws, -7)); }, 'ic'), btn('هذا الأسبوع', function () { OS.go('review'); }), btn('‹', function () { OS.go('review/' + U.addDays(ws, 7)); }, 'ic')]));
+    root.append(h('div', { class: 'stats' },
+      stat('مهام منجزة', String(cur.done), delta(cur.done, prev.done)), stat('وقت الدراسة', U.fmtMin(cur.mins), delta(cur.mins, prev.mins)),
+      stat('أيام دراسة', cur.studyDays + ' / 7', cur.pom + ' جلسة تركيز', cur.studyDays / 7 * 100), stat('التزام العادات', cur.habit.toFixed(0) + '%', null, cur.habit),
+      stat('متوسط المزاج', cur.mood ? cur.mood.toFixed(1) + ' / 5' : '-', cur.mood ? '' : 'لم تسجّل مزاجاً')));
+    var keys = Object.keys(cur.per).sort(function (a, b) { return cur.per[b] - cur.per[a]; }), list = h('div', { class: 'bars-list' });
+    if (!keys.length) list.append(h('p', { class: 'muted', text: 'لا وقت دراسة مسجّلاً في هذا الأسبوع.' }));
+    keys.forEach(function (k) { var sk = U.byId(S().skills, k), a = sk && U.areaOf(sk.areaId); list.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: sk ? sk.name : 'عام', dir: 'auto' }), bar(cur.per[k] / cur.mins * 100, a && a.color), h('span', { class: 'bv', text: U.fmtMin(cur.per[k]) }))); });
+    var R = S().reviews[ws] || {};
+    function ta(k, label, ph) {
+      var t = h('textarea', { rows: 3, dir: 'auto', placeholder: ph, 'aria-label': label }); t.value = R[k] || '';
+      t.addEventListener('input', function () { var o = S().reviews[ws] || (S().reviews[ws] = {}); o[k] = t.value; o.at = Date.now(); save(); });
+      return h('label', { class: 'field full' }, h('span', { text: label }), t);
+    }
+    var nextTa = ta('next', 'أولويات الأسبوع القادم (سطر لكل مهمة)', 'مثال:\nإنهاء وحدة الصلاحيات في Linux\nمراجعة فصل الأطروحة');
+    var reflect = h('div', { class: 'fgrid' }, ta('wins', 'ما الذي أنجزتُه وأفخر به؟', ''), ta('hard', 'ما الذي أعاقني أو أضاع وقتي؟', ''), ta('learn', 'ماذا تعلّمت؟ ماذا أغيّر؟', ''), nextTa);
+    root.append(h('div', { class: 'two even' }, card('أين ذهب وقتك؟', list), card('تأمّل الأسبوع', h('div', null, reflect,
+      h('div', { class: 'row-end' }, btn('حوّل الأولويات إلى مهام الأسبوع القادم', function () {
+        var lines = (S().reviews[ws] && S().reviews[ws].next || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+        if (!lines.length) { U.toast('اكتب الأولويات أولاً.'); return; }
+        lines.forEach(function (l) { U.addTask({ title: l, date: U.addDays(ws, 7), prio: 1 }); });
+        U.toast('أُنشئت ' + lines.length + ' مهمة ليوم ' + U.nice(U.addDays(ws, 7)) + '.');
+      }, 'primary'))))));
+    var keysR = Object.keys(S().reviews).filter(function (k) { return k !== ws && (S().reviews[k].wins || S().reviews[k].hard || S().reviews[k].learn || S().reviews[k].next); }).sort().reverse().slice(0, 10);
+    if (keysR.length) {
+      var hl = h('div', { class: 'slog' });
+      keysR.forEach(function (k) { var r = S().reviews[k]; hl.append(h('button', { class: 'uprow', type: 'button', onclick: function () { OS.go('review/' + k); } }, h('span', { text: 'أسبوع ' + U.weekNo(k)[1] + ' · ' + U.nice(k) }), h('b', { class: 'ln', text: (r.wins || r.learn || r.hard || r.next || '').split('\n')[0].slice(0, 70), dir: 'auto' }))); });
+      root.append(card('مراجعات سابقة', hl));
+    }
+  };
+
   /* ================= STATS ================= */
   V.stats = function (root) {
     var td = U.today(), mm = U.minutesByDay(), s30 = U.skillMinutes(null, U.addDays(td, -29), td), ws = U.weekStart(td), lw = U.addDays(ws, -7);
@@ -524,8 +749,8 @@
       stat('مهام منجزة', String(doneTasks), done30 + ' في 30 يوماً'), stat('أطول سلسلة عادات', String(best), 'يوم متتالٍ')));
     var days = []; for (var i = 29; i >= 0; i--) { var d = U.addDays(td, -i); days.push({ l: U.parse(d).getDate(), v: Math.round((mm[d] || 0) / 6) / 10, hi: d === td, tip: U.nice(d) + ': ' + U.fmtMin(mm[d] || 0) }); }
     var wd = [0, 0, 0, 0, 0, 0, 0], cnt = [0, 0, 0, 0, 0, 0, 0];
-    Object.keys(mm).forEach(function (k) { var x = (U.parse(k).getDay() + 1) % 7; wd[x] += mm[k]; cnt[x]++; });
-    var wdata = [6, 0, 1, 2, 3, 4, 5].map(function (dw, idx) { return { l: U.DAYS[dw].replace('ال', ''), v: cnt[idx] ? Math.round(wd[idx] / cnt[idx] / 6) / 10 : 0 }; });
+    Object.keys(mm).forEach(function (k) { var x = U.dayIdx(U.parse(k).getDay()); wd[x] += mm[k]; cnt[x]++; });
+    var wdata = U.weekOrder().map(function (dw, idx) { return { l: U.DAYS[dw].replace('ال', ''), v: cnt[idx] ? Math.round(wd[idx] / cnt[idx] / 6) / 10 : 0 }; });
     root.append(h('div', { class: 'two even' }, card('الدراسة خلال 30 يوماً (ساعات)', barChart(days)), card('متوسط الدراسة حسب اليوم (ساعات)', barChart(wdata, { h: 130 }))));
     var sk = h('div', { class: 'bars-list' }), tot = U.skillMinutes() || 1;
     S().skills.map(function (s) { return [s, U.skillMinutes(s.id)]; }).sort(function (a, b) { return b[1] - a[1]; }).forEach(function (r) {
@@ -535,7 +760,10 @@
     if (!S().skills.length) sk.append(h('p', { class: 'muted', text: 'لا مهارات.' }));
     var ac = {}; S().tasks.forEach(function (t) { var c = U.isRep(t) ? (t.doneDates || []).length : (t.status === 'done' ? 1 : 0); if (c) ac[t.areaId || ''] = (ac[t.areaId || ''] || 0) + c; });
     root.append(h('div', { class: 'two even' }, card('الوقت حسب المهارة', sk), card('المهام المنجزة حسب المجال', areaDonutList(ac))));
+    root.append(card('أسابيع العام (اللون = وقت الدراسة)', weekStrip(false)));
     root.append(card('النشاط خلال 26 أسبوعاً', heatmap(mm, 26, 'min')));
+    var md = []; for (var q = 29; q >= 0; q--) { var dd = U.addDays(td, -q), mo = S().mood[dd] || {}; md.push({ l: U.parse(dd).getDate(), v: mo.mood || 0, hi: dd === td, tip: U.nice(dd) + ' · مزاج ' + (mo.mood || '-') + ' · طاقة ' + (mo.energy || '-') }); }
+    if (md.some(function (x) { return x.v; })) root.append(card('المزاج خلال 30 يوماً', barChart(md, { h: 110, min: 5, label: 'المزاج' })));
     var hb = S().habits.map(function (x) { var r = 0; for (var j = 0; j < 30; j++) if (x.log[U.addDays(td, -j)]) r++; return [x, r]; }).sort(function (a, b) { return b[1] - a[1]; });
     if (hb.length) { var hl = h('div', { class: 'bars-list' }); hb.forEach(function (r) { hl.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: r[0].name, dir: 'auto' }), bar(r[1] / 30 * 100), h('span', { class: 'bv', text: r[1] + '/30' }))); }); root.append(card('التزام العادات (30 يوماً)', hl)); }
   };
@@ -544,14 +772,53 @@
   V.settings = function (root) {
     var st = S().settings;
     root.append(head('الإعدادات', 'بياناتك محفوظة في هذا المتصفح فقط'));
-    root.append(card('المؤقت والأهداف', h('div', null, h('div', { class: 'fgrid' }, num('تركيز (دقائق)', 'work', 1, 120), num('استراحة قصيرة', 'short', 1, 60), num('استراحة طويلة', 'long', 1, 90), num('هدف الدراسة اليومي (دقائق)', 'dailyGoal', 10, 900)),
-      chk('ابدأ الجلسة التالية تلقائياً', 'autoStart'), chk('صوت التنبيه عند الانتهاء', 'sound'))));
-    function num(label, k, a, b) {
-      var i = h('input', { type: 'number', min: a, max: b, value: st[k], dir: 'ltr' });
-      i.addEventListener('change', function () { st[k] = U.clamp(+i.value || a, a, b); i.value = st[k]; var P = S().pomo; if (!P.running && (k === 'work' || k === 'short' || k === 'long')) P.left = OS.pomo.secs(P.mode); save(); });
-      return h('label', { class: 'field' }, h('span', { text: label }), i);
+    function num(label, k, a, b, unit, after) {
+      var i = h('input', { type: 'number', min: a, max: b, value: st[k], dir: 'ltr', 'aria-label': label });
+      i.addEventListener('change', function () { st[k] = U.clamp(Math.round(+i.value) || a, a, b); i.value = st[k]; save(); if (after) after(); });
+      return h('label', { class: 'field' }, h('span', { text: label + (unit ? ' (' + unit + ')' : '') }), i);
     }
-    function chk(label, k) { var i = h('input', { type: 'checkbox' }); i.checked = !!st[k]; i.addEventListener('change', function () { st[k] = i.checked; save(); }); return h('label', { class: 'field chk' }, i, h('span', { text: label })); }
+    root.append(card('الأهداف', h('div', null, h('p', { class: 'muted', text: 'تُقاس بها شرائط التقدم في اليوم والمهارات والمراجعة الأسبوعية.' }),
+      h('div', { class: 'fgrid' }, num('هدف الدراسة اليومي', 'dailyGoal', 10, 1440, 'دقيقة'), num('هدف الدراسة الأسبوعي', 'weeklyGoal', 30, 10080, 'دقيقة')))));
+    root.append(card('المؤقت', h('div', null, h('p', { class: 'muted', text: 'مدة التركيز والاستراحات والتشغيل التلقائي والصوت كلها قابلة للضبط من صفحة المؤقت مباشرة (فيها أيضاً زر +5 / −5 لتغيير الجلسة الحالية فقط، ومؤقت حر يعدّ الوقت تصاعدياً).' }), btn('فتح صفحة المؤقت', function () { OS.go('pomodoro'); }))));
+
+    /* look */
+    var sw = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'لون المنظومة' });
+    function swatch(label, key, col) {
+      var on = String(st.accent) === String(key);
+      return h('button', { class: 'sw' + (on ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(on), title: label, style: { '--sw': col }, onclick: function () { st.accent = key; save(); OS.applyTheme(); rerender(); } }, h('span', { text: label }));
+    }
+    sw.append(swatch('الافتراضي', '', 'var(--teal)'));
+    U.ACCENTS.forEach(function (a, i) { sw.append(swatch(a[0], String(i), a[1])); });
+    var custom = h('input', { type: 'color', value: /^#/.test(st.accent) ? st.accent : '#0F766E', 'aria-label': 'لون مخصص' });
+    custom.addEventListener('input', function () { st.accent = custom.value; save(); OS.applyTheme(); });
+    custom.addEventListener('change', function () { rerender(); });
+    var theme = h('select'); [['dark', 'داكن'], ['light', 'فاتح']].forEach(function (o) { theme.append(h('option', { value: o[0], text: o[1] })); }); theme.value = document.documentElement.dataset.theme;
+    theme.addEventListener('change', function () { document.documentElement.dataset.theme = theme.value; try { localStorage.setItem('theme', theme.value); } catch (e) { /* ignore */ } OS.applyTheme(); rerender(); });
+    root.append(card('المظهر', h('div', null, h('div', { class: 'field' }, h('span', { text: 'اللون الأساسي' }), sw), h('div', { class: 'fgrid', style: { marginTop: '12px' } }, h('label', { class: 'field' }, h('span', { text: 'أو اختر لوناً بنفسك' }), custom), h('label', { class: 'field' }, h('span', { text: 'السمة' }), theme)))));
+
+    /* calendar */
+    var wsSel = h('select'); [[6, 'السبت'], [0, 'الأحد'], [1, 'الاثنين']].forEach(function (o) { wsSel.append(h('option', { value: o[0], text: o[1] })); }); wsSel.value = st.weekStart;
+    wsSel.addEventListener('change', function () { st.weekStart = +wsSel.value; save(); rerender(); });
+    root.append(card('التقويم', h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'أول يوم في الأسبوع' }), wsSel), h('p', { class: 'muted', text: 'يغيّر التقويم والمراجعة الأسبوعية وحساب رقم الأسبوع.' }))));
+
+    /* project columns */
+    var colBox = h('div');
+    function drawCols() {
+      colBox.textContent = '';
+      var c = st.columns;
+      c.forEach(function (col, i) {
+        var inp = h('input', { type: 'text', value: col[1], dir: 'auto', 'aria-label': 'اسم العمود' });
+        inp.addEventListener('change', function () { if (inp.value.trim()) { col[1] = inp.value.trim(); save(); } });
+        var last = i === c.length - 1;
+        colBox.append(h('div', { class: 'arow col' }, h('span', { class: 'muted', text: last ? 'منجز' : String(i + 1) }), inp,
+          last ? h('span') : h('button', { class: 'mini', type: 'button', 'aria-label': 'حذف العمود', onclick: function () {
+            U.confirmBox('حذف العمود "' + col[1] + '"؟ تنتقل مهامه إلى العمود الأول.', function () { S().tasks.forEach(function (t) { if (t.status === col[0]) t.status = c[0][0] === col[0] ? c[1][0] : c[0][0]; }); c.splice(i, 1); save(); drawCols(); });
+          } }, '✕')));
+      });
+      colBox.append(inlineAdd('اسم عمود جديد، مثلاً: مراجعة', function (v) { c.splice(c.length - 1, 0, [U.uid(), v]); save(); drawCols(); }));
+    }
+    drawCols();
+    root.append(card('أعمدة لوحة المشاريع', h('div', null, h('p', { class: 'muted', text: 'رتّب مراحل عملك كما تريد. العمود الأخير هو "منجز" ولا يُحذف.' }), colBox)));
 
     var last = st.lastBackup ? new Date(st.lastBackup).toLocaleDateString('en-GB') : 'لم تُنشأ نسخة بعد';
     var file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });

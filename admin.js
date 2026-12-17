@@ -668,9 +668,9 @@
     quick.forEach(function (q) { row.append(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () { goTo(q[1], q[2]); } }, q[0])); });
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'إضافة سريعة' }), row));
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'أدواتك' }),
-      h('p', { class: 'block-help', text: 'Life OS صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
+      h('p', { class: 'block-help', text: 'مدار صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
       h('div', { class: 'actions' },
-        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح Life OS'),
+        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح مدار'),
         h('a', { class: 'btn btn-ghost btn-sm', href: 'index.html', target: '_blank', rel: 'noopener' }, 'فتح الموقع'))));
   }
 
@@ -780,7 +780,7 @@
   var BASE_URL = 'https://' + REPO;
   var SITE_PAGES = ['', 'about', 'projects', 'services', 'log', 'library', 'blog', 'certificates', 'contact', 'cv'];
   var FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Cairo:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&display=swap';
-  var FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%237B1E36'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='700' font-size='27' text-anchor='middle' fill='%23FBF3F5'%3EYA%3C/text%3E%3C/svg%3E";
+  var FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23A1204A'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='700' font-size='27' text-anchor='middle' fill='%23FBF3F5'%3EYA%3C/text%3E%3C/svg%3E";
 
   function ghFile(path) {
     return gh('/contents/' + path + '?ref=' + BRANCH).then(function (j) {
@@ -828,7 +828,7 @@
       '<link rel="canonical" href="' + url + '">\n<meta property="og:type" content="article">\n<meta property="og:site_name" content="Youssef Amir">\n' +
       '<meta property="og:title" content="' + E(m.title) + '">\n<meta property="og:description" content="' + E(m.excerpt) + '">\n<meta property="og:url" content="' + url + '">\n' +
       '<meta property="og:image" content="' + E(img) + '">\n<meta property="article:published_time" content="' + E(m.date) + '">\n<meta name="twitter:card" content="summary_large_image">\n' +
-      '<link rel="alternate" type="application/rss+xml" title="Youssef Amir" href="feed.xml">\n<meta name="theme-color" content="#7B1E36">\n' +
+      '<link rel="alternate" type="application/rss+xml" title="Youssef Amir" href="feed.xml">\n<meta name="theme-color" content="#A1204A">\n' +
       '<link rel="icon" href="' + FAVICON + '">\n' +
       '<script>try{var t=localStorage.getItem(\'theme\');if(!t){t=matchMedia(\'(prefers-color-scheme: dark)\').matches?\'dark\':\'light\'}document.documentElement.dataset.theme=t}catch(e){}</script>\n' +
       '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="' + FONTS_HREF + '">\n' +
