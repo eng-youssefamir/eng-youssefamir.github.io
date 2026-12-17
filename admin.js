@@ -668,9 +668,9 @@
     quick.forEach(function (q) { row.append(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () { goTo(q[1], q[2]); } }, q[0])); });
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'إضافة سريعة' }), row));
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'أدواتك' }),
-      h('p', { class: 'block-help', text: 'مدار صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
+      h('p', { class: 'block-help', text: 'نَسَق صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
       h('div', { class: 'actions' },
-        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح مدار'),
+        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح نَسَق'),
         h('a', { class: 'btn btn-ghost btn-sm', href: 'index.html', target: '_blank', rel: 'noopener' }, 'فتح الموقع'))));
   }
 
@@ -828,7 +828,7 @@
       '<link rel="canonical" href="' + url + '">\n<meta property="og:type" content="article">\n<meta property="og:site_name" content="Youssef Amir">\n' +
       '<meta property="og:title" content="' + E(m.title) + '">\n<meta property="og:description" content="' + E(m.excerpt) + '">\n<meta property="og:url" content="' + url + '">\n' +
       '<meta property="og:image" content="' + E(img) + '">\n<meta property="article:published_time" content="' + E(m.date) + '">\n<meta name="twitter:card" content="summary_large_image">\n' +
-      '<link rel="alternate" type="application/rss+xml" title="Youssef Amir" href="feed.xml">\n<meta name="theme-color" content="#A1204A">\n' +
+      '<link rel="alternate" type="application/rss+xml" title="Youssef Amir" href="feed.xml">\n<meta name="theme-color" content="#7A3B4B">\n' +
       '<link rel="icon" href="' + FAVICON + '">\n' +
       '<script>try{var t=localStorage.getItem(\'theme\');if(!t){t=matchMedia(\'(prefers-color-scheme: dark)\').matches?\'dark\':\'light\'}document.documentElement.dataset.theme=t}catch(e){}</script>\n' +
       '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link rel="stylesheet" href="' + FONTS_HREF + '">\n' +

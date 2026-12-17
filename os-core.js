@@ -1,4 +1,4 @@
-/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private Madar (مدار) page */
+/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private Madar (نَسَق) page */
 (function () {
   'use strict';
   var OS = window.OS = { views: {}, listeners: {} };
@@ -75,7 +75,7 @@
   function hours(m) { return (Math.round((m || 0) / 6) / 10).toString(); }
 
   /* ---------- state ---------- */
-  var AREA_COLORS = ['#7C9CFF', '#E08AA0', '#4CC39A', '#F2B65C', '#B79CFF', '#5CC8E8', '#F07F6B', '#9BD16B', '#C79B6B', '#8EA0B0'];
+  var AREA_COLORS = ['#7F9CC4', '#C48A98', '#7FB095', '#CDAA6D', '#A592C6', '#7FB4C2', '#CC8E7B', '#A6BC7C', '#AE957A', '#929DA6'];
   function seed() {
     var areas = [['الدراسة والبحث', 0], ['المسار المهني', 1], ['العمل الحر', 3], ['الصحة والجسم', 2], ['القراءة والكتابة', 4], ['العلاقات', 6], ['المال', 7], ['الراحة والهدوء', 5]];
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
@@ -83,9 +83,11 @@
       v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [
         { id: uid(), name: 'Linux', areaId: 'a1', level: 0, target: 100 },
         { id: uid(), name: 'Networking', areaId: 'a1', level: 0, target: 60 }
-      ], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, mood: {}, focus: {},
+      ], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
+      purpose: { mission: '', values: [] },
+      quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
       pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
-      settings: { work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
+      settings: { name: 'نَسَق', work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
         columns: [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']] },
       created: Date.now()
     };
@@ -111,12 +113,33 @@
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); }
+      try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); } snapshot();
     }, 60);
   }
   function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { memoryOnly = true; } }
   window.addEventListener('beforeunload', saveNow);
   window.addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) { try { OS.S = S = migrate(JSON.parse(e.newValue)); P = S.pomo; render(); } catch (x) { /* ignore */ } } });
+
+  /* ---------- automatic daily snapshots (kept in this browser, last 7 days) ---------- */
+  var SNAP = 'ya-os-snap-';
+  function snapKeys() { var k = []; try { for (var i = 0; i < localStorage.length; i++) { var n = localStorage.key(i); if (n && /^ya-os-snap-\d{4}-\d{2}-\d{2}$/.test(n)) k.push(n); } } catch (e) { /* ignore */ } return k.sort().reverse(); }
+  function snapshot() {
+    try {
+      var key = SNAP + today();
+      if (localStorage.getItem(key)) return;
+      var json = JSON.stringify(S);
+      if (json.length > 2.5e6 || (!S.tasks.length && !S.sessions.length && !S.notes.length)) return;
+      localStorage.setItem(key, json);
+      snapKeys().slice(7).forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) { /* storage full: skip silently */ }
+  }
+  function snapList() { return snapKeys().map(function (k) { var v = ''; try { v = localStorage.getItem(k) || ''; } catch (e) { /* ignore */ } return { key: k, date: k.slice(SNAP.length), kb: Math.round(v.length / 1024) }; }); }
+  function snapRestore(key) {
+    var raw = localStorage.getItem(key); if (!raw) return false;
+    var d = JSON.parse(raw);
+    try { localStorage.setItem('ya-os-prerestore', JSON.stringify(S)); } catch (e) { /* ignore */ }
+    OS.u.reset(migrate(d)); return true;
+  }
 
   /* ---------- tasks logic ---------- */
   function isRep(t) { return t.repeat && t.repeat !== 'none'; }
@@ -239,6 +262,10 @@
 
   /* ---------- pomodoro engine ---------- */
   var P = S.pomo;
+  function appName() { return (S.settings.name || 'نَسَق'); }
+  OS.appName = appName;
+  function paintBrand() { var b = $('.brand b'); if (b) b.textContent = appName(); }
+  OS.paintBrand = paintBrand;
   var MODE_NAME = { work: 'تركيز', short: 'استراحة قصيرة', long: 'استراحة طويلة', free: 'مؤقت حر' };
   function modeSecs(m) { return m === 'free' ? 0 : S.settings[m] * 60; }
   function freeElapsed() { return P.acc + (P.running ? (Date.now() - P.startAt) / 1000 : 0); }
@@ -309,7 +336,7 @@
     beep();
     var msg = was === 'work' ? 'انتهت جلسة التركيز. سُجّلت ' + mins + ' دقيقة.' : 'انتهت الاستراحة. جاهز للجلسة التالية؟';
     toast(msg);
-    try { if (window.Notification && Notification.permission === 'granted') new Notification('مدار', { body: msg }); } catch (e) { /* ignore */ }
+    try { if (window.Notification && Notification.permission === 'granted') new Notification(appName(), { body: msg }); } catch (e) { /* ignore */ }
     var every = Math.max(1, S.settings.longEvery || 4);
     var next = was === 'work' ? (P.cycle % every === 0 ? 'long' : 'short') : 'work';
     P.mode = next; P.left = modeSecs(next); P.plan = P.left; P.running = false;
@@ -339,12 +366,12 @@
       pill.textContent = (P.running ? '● ' : '') + clock(left);
       pill.classList.toggle('on', P.running);
     }
-    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : 'مدار | Youssef Amir';
+    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : appName() + ' | Youssef Amir';
   });
   OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs, plan: planSecs, adjust: pomoAdjust, resync: pomoResync, beep: beep };
 
   /* ---------- accent colour (user-chosen) ---------- */
-  var ACCENTS = [['تيل', '#0F766E', '#2DD4BF'], ['أزرق', '#1D4ED8', '#7FA6FF'], ['بنفسجي', '#6D3FD6', '#B79CFF'], ['عنبري', '#B45309', '#F4B65A'], ['وردي', '#BE185D', '#F58AB0'], ['أخضر', '#15803D', '#5FD68B'], ['أحمر', '#B91C1C', '#FF8A80']];
+  var ACCENTS = [['رمادي أخضر', '#3F6B69', '#8FB8B4'], ['أزرق رمادي', '#4A5F8A', '#93A8D1'], ['بنفسجي رمادي', '#6B5A8A', '#B5A5D1'], ['عنبري', '#8A6A2F', '#D1AE72'], ['نبيذي', '#7A3B4B', '#C98A98'], ['أخضر طحلبي', '#4F7A5A', '#9CC4A5'], ['حجري', '#5C6670', '#A9B3BC']];
   function lum(hex) {
     var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -369,7 +396,7 @@
   var NAV = [
     ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'], ['goals', 'الأهداف والمواعيد', '◎'],
     ['habits', 'العادات', '↻'], ['skills', 'المهارات والدراسة', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
-    ['review', 'المراجعة الأسبوعية', '✔'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
+    ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
   var current = 'today', arg = null;
   function route() {
@@ -523,7 +550,7 @@
     toast: toast, modal: modal, confirmBox: confirmBox, form: form, quickAdd: quickAdd, editTask: editTask, addTask: addTask, taskFields: taskFields,
     openStudy: openStudy, areaOptions: areaOptions, projectOptions: projectOptions, skillOptions: skillOptions, AREA_COLORS: AREA_COLORS,
     weekOrder: weekOrder, dayIdx: dayIdx, isoWeek: isoWeek, weeksInYear: weeksInYear, weekNo: weekNo, isoMonday: isoMonday, timeInfo: timeInfo,
-    seed: seed, ACCENTS: ACCENTS, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
+    seed: seed, ACCENTS: ACCENTS, snapList: snapList, snapRestore: snapRestore, appName: appName, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
     reset: function (d) { OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow(); }
   };
   Object.defineProperty(OS.u, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
@@ -531,7 +558,7 @@
 
   /* ---------- boot ---------- */
   function boot() {
-    applyTheme();
+    applyTheme(); paintBrand(); snapshot();
     var nav = $('#nav');
     NAV.forEach(function (n) { nav.append(h('a', { href: '#' + n[0], 'data-v': n[0] }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] }))); });
     $('#add').addEventListener('click', function () { quickAdd(); });

@@ -1,4 +1,4 @@
-/* os-views.js: every page of Madar (مدار), the private life dashboard */
+/* os-views.js: every page of Madar (نَسَق), the private life dashboard */
 (function () {
   'use strict';
   var OS = window.OS, U = OS.u, h = U.h, svg = U.svg, V = OS.views;
@@ -137,6 +137,31 @@
     if (!ids.length) box.append(h('p', { class: 'muted', text: 'اختر حتى ثلاث مهام تصنع يومك. ما سواها إضافة.' }));
     return card('أهم 3 أولويات اليوم', box, btn(ids.length ? 'تغيير' : 'اختر', function () { pickFocus(td); }));
   }
+  /* ---------- the "spirit" of the day: a line, an intention, a thank-you, and your purpose ---------- */
+  function soulCard(td) {
+    var Q = S().quotes || [], cur = S().mood[td] || {}, off = (S().quoteOff || 0);
+    var doy = Math.floor((U.parse(td) - new Date(U.parse(td).getFullYear(), 0, 0)) / 864e5);
+    var q = Q.length ? Q[(doy + off) % Q.length] : '';
+    function field(label, key, ph) {
+      var i = h('input', { type: 'text', dir: 'auto', placeholder: ph, value: cur[key] || '', 'aria-label': label });
+      i.addEventListener('change', function () { var o = S().mood[td] || (S().mood[td] = {}); o[key] = i.value.trim(); save(); });
+      return h('label', { class: 'field' }, h('span', { text: label }), i);
+    }
+    var P = S().purpose || {}, vals = (P.values || []).map(function (x) { return h('span', { class: 'val', text: x, dir: 'auto' }); });
+    return h('section', { class: 'card soul' },
+      q ? h('blockquote', { class: 'quote', dir: 'auto' }, h('p', { text: q }), h('button', { class: 'mini', type: 'button', onclick: function () { S().quoteOff = (S().quoteOff || 0) + 1; save(); rerender(); } }, 'أخرى')) : null,
+      h('div', { class: 'fgrid' }, field('نيّتي اليوم', 'intent', 'ما الذي سأجعله يستحق هذا اليوم؟'), field('أشكر اليوم على…', 'grat', 'شيء واحد صغير')),
+      h('div', { class: 'purpose' }, h('div', { class: 'ph' }, h('b', { text: 'غايتي' }), h('button', { class: 'mini', type: 'button', onclick: editPurpose }, P.mission ? 'تعديل' : 'اكتب غايتك')),
+        P.mission ? h('p', { text: P.mission, dir: 'auto' }) : h('p', { class: 'muted', text: 'جملة واحدة تذكّرك لماذا تفعل كل هذا. تظهر هنا كل يوم.' }),
+        vals.length ? h('div', { class: 'vals' }, vals) : null));
+  }
+  function editPurpose() {
+    var P = S().purpose || (S().purpose = { mission: '', values: [] });
+    U.form('غايتي وقيمي', [{ k: 'mission', label: 'غايتي (جملة أو اثنتان)', type: 'textarea', rows: 3, full: true, placeholder: 'مثال: أبني حياة مهنية حرة أعيش بها بسلام، وأكتب ما يفيد الناس.' }, { k: 'values', label: 'قيمي (افصل بينها بفاصلة)', full: true, placeholder: 'الصدق، الإتقان، الاستمرار' }],
+      { mission: P.mission, values: (P.values || []).join('، ') }, function (o) {
+        P.mission = o.mission; P.values = o.values.split(/[،,]/).map(function (x) { return x.trim(); }).filter(Boolean); save(); rerender();
+      });
+  }
   function moodCard(td) {
     var cur = S().mood[td] || {};
     function row(label, key, icons) {
@@ -176,6 +201,7 @@
     if (od.length) { list.append(h('h3', { class: 'gh bad', text: 'متأخرة' })); od.forEach(function (t) { list.append(taskRow(t, t.date)); }); list.append(h('h3', { class: 'gh', text: 'اليوم' })); }
     if (!tasks.length) list.append(empty('لا مهام لليوم. أضف أول مهمة من الأسفل.'));
     tasks.forEach(function (t) { list.append(taskRow(t, td)); });
+    left.append(soulCard(td));
     left.append(focusCard(td));
     left.append(card('مهام اليوم', h('div', null, list, inlineAdd('أضف مهمة لليوم واضغط Enter', function (v) { U.addTask({ title: v, date: td }); rerender(); }))));
 
@@ -364,17 +390,18 @@
     wrap.append(hd);
     S().habits.forEach(function (x) {
       var rate = 0; for (var j = 0; j < 30; j++) if (x.log[U.addDays(td, -j)]) rate++;
-      wrap.append(h('div', { class: 'hrow' }, h('button', { class: 'hn', type: 'button', onclick: function () { editHabit(x); } }, h('span', { text: x.name, dir: 'auto' }), areaChip(x.areaId)),
+      wrap.append(h('div', { class: 'hrow' }, h('button', { class: 'hn', type: 'button', onclick: function () { editHabit(x); } }, h('span', { text: x.name, dir: 'auto' }), h('small', { class: 'muted', text: weekHits(x) + ' / ' + (x.target || 7) + ' هذا الأسبوع' }), areaChip(x.areaId)),
         h('span', { class: 'hd' }, days.map(function (d) { return h('button', { class: 'hbox' + (x.log[d] ? ' on' : '') + (d === td ? ' tdy' : ''), type: 'button', 'aria-label': x.name + ' ' + U.nice(d), 'aria-pressed': String(!!x.log[d]), onclick: function () { if (x.log[d]) delete x.log[d]; else x.log[d] = 1; save(); rerender(); } }); })),
         h('span', { class: 'hs', text: U.habitStreak(x) ? '🔥 ' + U.habitStreak(x) : '0' }), h('span', { class: 'hs', text: Math.round(rate / 30 * 100) + '%' })));
     });
     root.append(h('div', { class: 'card' }, wrap));
   };
+  function weekHits(x) { var n = 0, ws = U.weekStart(U.today()); for (var i = 0; i < 7; i++) if (x.log[U.addDays(ws, i)]) n++; return n; }
   function editHabit(x) {
-    var isNew = !x; x = x || { name: '', areaId: '' };
-    U.form(isNew ? 'عادة جديدة' : 'تعديل العادة', [{ k: 'name', label: 'اسم العادة', full: true }, { k: 'areaId', label: 'المجال', type: 'select', options: U.areaOptions() }], x, function (o) {
+    var isNew = !x; x = x || { name: '', areaId: '', target: 7 };
+    U.form(isNew ? 'عادة جديدة' : 'تعديل العادة', [{ k: 'name', label: 'اسم العادة', full: true }, { k: 'areaId', label: 'المجال', type: 'select', options: U.areaOptions() }, { k: 'target', label: 'الهدف (أيام في الأسبوع)', type: 'number', min: 1, max: 7, def: 7 }], x, function (o) {
       if (!o.name) return false;
-      if (isNew) S().habits.push({ id: U.uid(), name: o.name, areaId: o.areaId, log: {} }); else Object.assign(x, o);
+      if (isNew) S().habits.push({ id: U.uid(), name: o.name, areaId: o.areaId, target: U.clamp(+o.target || 7, 1, 7), log: {} }); else Object.assign(x, o, { target: U.clamp(+o.target || 7, 1, 7) });
       save(); rerender();
     }, isNew ? null : function () { S().habits.splice(S().habits.indexOf(x), 1); save(); });
   }
@@ -675,27 +702,39 @@
   }
 
   /* ================= WEEKLY REVIEW ================= */
-  function weekStats(ws) {
-    var we = U.addDays(ws, 6), done = 0, per = {}, pom = 0, hb = 0, moods = [], days = {};
+  function rangeStats(from, to) {
+    var days = Math.round((U.parse(to) - U.parse(from)) / 864e5) + 1, done = 0, per = {}, pom = 0, hb = 0, moods = [], sd = {}, planned = 0, byDay = {};
+    for (var i = 0; i < days; i++) { var d0 = U.addDays(from, i); planned += U.tasksOn(d0).length; }
     S().tasks.forEach(function (t) {
-      if (U.isRep(t)) (t.doneDates || []).forEach(function (d) { if (d >= ws && d <= we) done++; });
-      else if (t.status === 'done' && t.doneAt) { var d = U.ymd(new Date(t.doneAt)); if (d >= ws && d <= we) done++; }
+      if (U.isRep(t)) (t.doneDates || []).forEach(function (d) { if (d >= from && d <= to) { done++; byDay[d] = (byDay[d] || 0) + 1; } });
+      else if (t.status === 'done' && t.doneAt) { var d = U.ymd(new Date(t.doneAt)); if (d >= from && d <= to) { done++; byDay[d] = (byDay[d] || 0) + 1; } }
     });
     S().sessions.forEach(function (x) {
-      if (x.date < ws || x.date > we) return;
-      per[x.skillId] = (per[x.skillId] || 0) + x.minutes; days[x.date] = 1;
+      if (x.date < from || x.date > to) return;
+      per[x.skillId] = (per[x.skillId] || 0) + x.minutes; sd[x.date] = 1;
       if (x.src === 'pomodoro') pom++;
     });
-    S().habits.forEach(function (x) { for (var i = 0; i < 7; i++) if (x.log[U.addDays(ws, i)]) hb++; });
-    for (var i = 0; i < 7; i++) { var m = S().mood[U.addDays(ws, i)]; if (m && m.mood) moods.push(m.mood); }
+    S().habits.forEach(function (x) { for (var i = 0; i < days; i++) if (x.log[U.addDays(from, i)]) hb++; });
+    for (var j = 0; j < days; j++) { var m = S().mood[U.addDays(from, j)]; if (m && m.mood) moods.push(m.mood); }
     var tot = 0; Object.keys(per).forEach(function (k) { tot += per[k]; });
-    return { done: done, mins: tot, per: per, pom: pom, studyDays: Object.keys(days).length,
-      habit: S().habits.length ? hb / (S().habits.length * 7) * 100 : 0, mood: moods.length ? moods.reduce(function (a, b) { return a + b; }, 0) / moods.length : 0 };
+    var st = { days: days, done: done, planned: planned, mins: tot, per: per, pom: pom, studyDays: Object.keys(sd).length,
+      habit: S().habits.length ? hb / (S().habits.length * days) * 100 : null, mood: moods.length ? moods.reduce(function (a, b) { return a + b; }, 0) / moods.length : 0, byDay: byDay };
+    var goal = (S().settings.weeklyGoal || 0) * days / 7, parts = [];
+    if (planned) parts.push(Math.min(100, done / planned * 100));
+    if (goal) parts.push(Math.min(100, tot / goal * 100));
+    if (st.habit != null) parts.push(st.habit);
+    st.auto = parts.length ? parts.reduce(function (a, b) { return a + b; }, 0) / parts.length : null;
+    st.parts = { tasks: planned ? Math.min(100, done / planned * 100) : null, study: goal ? Math.min(100, tot / goal * 100) : null, habit: st.habit };
+    return st;
   }
-  function delta(a, b, unit) {
-    if (!b) return a ? 'جديد' : '';
-    var d = Math.round((a - b) / b * 100);
-    return (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '% عن الأسبوع الماضي';
+  function weekStats(ws) { return rangeStats(ws, U.addDays(ws, 6)); }
+  function delta(a, b) { if (!b) return a ? 'جديد' : ''; var d = Math.round((a - b) / b * 100); return (d >= 0 ? '▲ ' : '▼ ') + Math.abs(d) + '% عن السابق'; }
+  /* 1-10 self rating, shown next to the system's own score */
+  function ratingBox(rec, onSet, auto, label) {
+    var row = h('div', { class: 'rate' });
+    for (var i = 1; i <= 10; i++) row.append(h('button', { class: 'rb' + (rec.rating === i ? ' on' : ''), type: 'button', 'aria-pressed': String(rec.rating === i), onclick: (function (n) { return function () { onSet(rec.rating === n ? 0 : n); }; })(i) }, String(i)));
+    return h('div', { class: 'ratebox' }, h('div', { class: 'rh' }, h('b', { text: label }), auto != null ? h('span', { class: 'muted', text: 'تقييم النظام لك: ' + (auto / 10).toFixed(1) + ' / 10' }) : null), row,
+      h('small', { class: 'muted', text: 'تقييمك أنت أهم من الرقم الآلي. الرقم الآلي متوسط: إنجاز المهام، وهدف الدراسة، والتزام العادات.' }));
   }
   V.review = function (root, arg) {
     var ws = U.weekStart(arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : U.today()), we = U.addDays(ws, 6), wn = U.weekNo(ws), cur = weekStats(ws), prev = weekStats(U.addDays(ws, -7));
@@ -703,8 +742,10 @@
       btn('›', function () { OS.go('review/' + U.addDays(ws, -7)); }, 'ic'), btn('هذا الأسبوع', function () { OS.go('review'); }), btn('‹', function () { OS.go('review/' + U.addDays(ws, 7)); }, 'ic')]));
     root.append(h('div', { class: 'stats' },
       stat('مهام منجزة', String(cur.done), delta(cur.done, prev.done)), stat('وقت الدراسة', U.fmtMin(cur.mins), delta(cur.mins, prev.mins)),
-      stat('أيام دراسة', cur.studyDays + ' / 7', cur.pom + ' جلسة تركيز', cur.studyDays / 7 * 100), stat('التزام العادات', cur.habit.toFixed(0) + '%', null, cur.habit),
+      stat('أيام دراسة', cur.studyDays + ' / 7', cur.pom + ' جلسة تركيز', cur.studyDays / 7 * 100), stat('التزام العادات', cur.habit == null ? '-' : cur.habit.toFixed(0) + '%', null, cur.habit),
       stat('متوسط المزاج', cur.mood ? cur.mood.toFixed(1) + ' / 5' : '-', cur.mood ? '' : 'لم تسجّل مزاجاً')));
+    var RR = S().reviews[ws] || (S().reviews[ws] = {});
+    root.append(card(null, ratingBox(RR, function (n) { RR.rating = n; RR.at = Date.now(); save(); rerender(); }, cur.auto, 'كيف كان أسبوعك؟ (1 – 10)')));
     var keys = Object.keys(cur.per).sort(function (a, b) { return cur.per[b] - cur.per[a]; }), list = h('div', { class: 'bars-list' });
     if (!keys.length) list.append(h('p', { class: 'muted', text: 'لا وقت دراسة مسجّلاً في هذا الأسبوع.' }));
     keys.forEach(function (k) { var sk = U.byId(S().skills, k), a = sk && U.areaOf(sk.areaId); list.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: sk ? sk.name : 'عام', dir: 'auto' }), bar(cur.per[k] / cur.mins * 100, a && a.color), h('span', { class: 'bv', text: U.fmtMin(cur.per[k]) }))); });
@@ -723,6 +764,9 @@
         lines.forEach(function (l) { U.addTask({ title: l, date: U.addDays(ws, 7), prio: 1 }); });
         U.toast('أُنشئت ' + lines.length + ' مهمة ليوم ' + U.nice(U.addDays(ws, 7)) + '.');
       }, 'primary'))))));
+    var trend = [], t0 = U.weekStart(U.today());
+    for (var w = 11; w >= 0; w--) { var wk = U.addDays(t0, -7 * w), rv = S().reviews[wk] || {}, au = weekStats(wk).auto; trend.push({ l: U.weekNo(wk)[1], v: rv.rating || 0, hi: wk === ws, tip: 'أسبوع ' + U.weekNo(wk)[1] + ': ' + (rv.rating ? 'تقييمك ' + rv.rating + '/10' : 'بلا تقييم') + (au != null ? ' · النظام ' + (au / 10).toFixed(1) : '') }); }
+    root.append(card('تقييمك لآخر 12 أسبوعاً', barChart(trend, { label: 'تقييم الأسابيع', min: 10 })));
     var keysR = Object.keys(S().reviews).filter(function (k) { return k !== ws && (S().reviews[k].wins || S().reviews[k].hard || S().reviews[k].learn || S().reviews[k].next); }).sort().reverse().slice(0, 10);
     if (keysR.length) {
       var hl = h('div', { class: 'slog' });
@@ -768,6 +812,42 @@
     if (hb.length) { var hl = h('div', { class: 'bars-list' }); hb.forEach(function (r) { hl.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: r[0].name, dir: 'auto' }), bar(r[1] / 30 * 100), h('span', { class: 'bv', text: r[1] + '/30' }))); }); root.append(card('التزام العادات (30 يوماً)', hl)); }
   };
 
+
+  /* ================= MONTHLY REVIEW ================= */
+  V.month = function (root, arg) {
+    var ym = arg && /^\d{4}-\d{2}$/.test(arg) ? arg : U.today().slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5, 7);
+    var from = ym + '-01', last = new Date(y, m, 0).getDate(), to = ym + '-' + U.p2(last);
+    function shift(n) { var d = new Date(y, m - 1 + n, 1); return d.getFullYear() + '-' + U.p2(d.getMonth() + 1); }
+    var cur = rangeStats(from, to), pv = (function () { var q = shift(-1), d = new Date(+q.slice(0, 4), +q.slice(5, 7), 0).getDate(); return rangeStats(q + '-01', q + '-' + U.p2(d)); })();
+    root.append(head('المراجعة الشهرية', U.MONTHS[m - 1] + ' ' + y, [btn('›', function () { OS.go('month/' + shift(-1)); }, 'ic'), btn('هذا الشهر', function () { OS.go('month'); }), btn('‹', function () { OS.go('month/' + shift(1)); }, 'ic')]));
+    var goalM = (S().settings.weeklyGoal || 0) * last / 7;
+    root.append(h('div', { class: 'stats' },
+      stat('مهام منجزة', String(cur.done), delta(cur.done, pv.done)), stat('وقت الدراسة', U.fmtMin(cur.mins), delta(cur.mins, pv.mins), goalM ? cur.mins / goalM * 100 : null),
+      stat('أيام دراسة', cur.studyDays + ' / ' + last, cur.pom + ' جلسة تركيز', cur.studyDays / last * 100), stat('التزام العادات', cur.habit == null ? '-' : cur.habit.toFixed(0) + '%', null, cur.habit),
+      stat('متوسط المزاج', cur.mood ? cur.mood.toFixed(1) + ' / 5' : '-')));
+    var R = S().monthReviews[ym] || (S().monthReviews[ym] = {});
+    root.append(card(null, ratingBox(R, function (n) { R.rating = n; R.at = Date.now(); save(); rerender(); }, cur.auto, 'كيف كان شهرك؟ (1 – 10)')));
+    /* per-week bars + weekly ratings */
+    var weeks = [], ws0 = U.weekStart(from);
+    for (var w = ws0; w <= to; w = U.addDays(w, 7)) { var rr = S().reviews[w] || {}, st = weekStats(w); weeks.push({ l: U.weekNo(w)[1], v: Math.round(st.mins / 6) / 10, tip: 'أسبوع ' + U.weekNo(w)[1] + ': ' + U.fmtMin(st.mins) + (rr.rating ? ' · تقييمك ' + rr.rating + '/10' : '') }); }
+    var rated = []; for (var w2 = ws0; w2 <= to; w2 = U.addDays(w2, 7)) { var rv = S().reviews[w2]; if (rv && rv.rating) rated.push(rv.rating); }
+    var keys = Object.keys(cur.per).sort(function (a, b) { return cur.per[b] - cur.per[a]; }), list = h('div', { class: 'bars-list' });
+    if (!keys.length) list.append(h('p', { class: 'muted', text: 'لا وقت دراسة مسجّلاً في هذا الشهر.' }));
+    keys.forEach(function (k) { var sk = U.byId(S().skills, k), a = sk && U.areaOf(sk.areaId); list.append(h('div', { class: 'brow' }, h('span', { class: 'bl', text: sk ? sk.name : 'عام', dir: 'auto' }), bar(cur.per[k] / cur.mins * 100, a && a.color), h('span', { class: 'bv', text: U.fmtMin(cur.per[k]) }))); });
+    root.append(h('div', { class: 'two even' }, card('الدراسة حسب الأسبوع (ساعات)', h('div', null, barChart(weeks), rated.length ? h('p', { class: 'muted ctr', text: 'متوسط تقييمك للأسابيع: ' + (rated.reduce(function (a, b) { return a + b; }, 0) / rated.length).toFixed(1) + ' / 10' }) : null)), card('الوقت حسب المهارة', list)));
+    function ta(k, label, ph) {
+      var t = h('textarea', { rows: 3, dir: 'auto', placeholder: ph, 'aria-label': label }); t.value = R[k] || '';
+      t.addEventListener('input', function () { R[k] = t.value; R.at = Date.now(); save(); });
+      return h('label', { class: 'field full' }, h('span', { text: label }), t);
+    }
+    root.append(card('تأمّل الشهر', h('div', { class: 'fgrid' }, ta('wins', 'أهم ما أنجزته هذا الشهر', ''), ta('hard', 'ما الذي أخّرني أو أرهقني؟', ''), ta('learn', 'ماذا تعلّمت عن نفسي؟', ''), ta('next', 'تركيزي في الشهر القادم (ثلاثة أمور)', ''))));
+    var past = Object.keys(S().monthReviews).filter(function (k) { var r = S().monthReviews[k]; return k !== ym && (r.rating || r.wins || r.hard || r.learn || r.next); }).sort().reverse().slice(0, 12);
+    if (past.length) {
+      var pl = h('div', { class: 'slog' });
+      past.forEach(function (k) { var r = S().monthReviews[k]; pl.append(h('button', { class: 'uprow', type: 'button', onclick: function () { OS.go('month/' + k); } }, h('span', { text: U.MONTHS[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) }), h('b', { text: r.rating ? r.rating + ' / 10' : '' }))); });
+      root.append(card('أشهر سابقة', pl));
+    }
+  };
   /* ================= SETTINGS ================= */
   V.settings = function (root) {
     var st = S().settings;
@@ -777,6 +857,9 @@
       i.addEventListener('change', function () { st[k] = U.clamp(Math.round(+i.value) || a, a, b); i.value = st[k]; save(); if (after) after(); });
       return h('label', { class: 'field' }, h('span', { text: label + (unit ? ' (' + unit + ')' : '') }), i);
     }
+    var nm = h('input', { type: 'text', value: st.name || '', dir: 'auto', maxlength: 24, 'aria-label': 'اسم المنظومة' });
+    nm.addEventListener('change', function () { st.name = nm.value.trim() || 'نَسَق'; nm.value = st.name; save(); OS.paintBrand(); document.title = st.name + ' | Youssef Amir'; });
+    root.append(card('الاسم', h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'اسم منظومتك' }), nm), h('p', { class: 'muted', text: 'يظهر في الشريط الجانبي وعنوان التبويب والتنبيهات. غيّره متى شئت.' }))));
     root.append(card('الأهداف', h('div', null, h('p', { class: 'muted', text: 'تُقاس بها شرائط التقدم في اليوم والمهارات والمراجعة الأسبوعية.' }),
       h('div', { class: 'fgrid' }, num('هدف الدراسة اليومي', 'dailyGoal', 10, 1440, 'دقيقة'), num('هدف الدراسة الأسبوعي', 'weeklyGoal', 30, 10080, 'دقيقة')))));
     root.append(card('المؤقت', h('div', null, h('p', { class: 'muted', text: 'مدة التركيز والاستراحات والتشغيل التلقائي والصوت كلها قابلة للضبط من صفحة المؤقت مباشرة (فيها أيضاً زر +5 / −5 لتغيير الجلسة الحالية فقط، ومؤقت حر يعدّ الوقت تصاعدياً).' }), btn('فتح صفحة المؤقت', function () { OS.go('pomodoro'); }))));
@@ -839,7 +922,29 @@
       h('div', { class: 'row' }, btn('تصدير نسخة (JSON)', function () {
         var blob = new Blob([JSON.stringify(S(), null, 2)], { type: 'application/json' }), a = h('a', { href: URL.createObjectURL(blob), download: 'life-os-' + U.today() + '.json' });
         document.body.append(a); a.click(); a.remove(); st.lastBackup = Date.now(); save(); U.toast('نُزّلت النسخة.'); rerender();
-      }, 'primary'), btn('استيراد نسخة', function () { file.click(); }), file))));
+      }, 'primary'), btn('استيراد نسخة', function () { file.click(); }), btn('تصدير سجل الدراسة (CSV)', function () {
+        var rows = [['التاريخ', 'المهارة', 'الدقائق', 'ملاحظة', 'المصدر']].concat(S().sessions.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (x) { var sk = U.byId(S().skills, x.skillId); return [x.date, sk ? sk.name : '', x.minutes, x.note || '', x.src || '']; }));
+        var csv = '\ufeff' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+        var a = h('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: 'study-log-' + U.today() + '.csv' });
+        document.body.append(a); a.click(); a.remove();
+      }), file))));
+    var qBox = h('div');
+    function drawQ() {
+      qBox.textContent = '';
+      (S().quotes || []).forEach(function (q, i) {
+        var inp = h('input', { type: 'text', value: q, dir: 'auto', 'aria-label': 'عبارة' });
+        inp.addEventListener('change', function () { if (inp.value.trim()) { S().quotes[i] = inp.value.trim(); save(); } });
+        qBox.append(h('div', { class: 'arow col' }, h('span', { class: 'muted', text: String(i + 1) }), inp, h('button', { class: 'mini', type: 'button', 'aria-label': 'حذف', onclick: function () { S().quotes.splice(i, 1); save(); drawQ(); } }, '✕')));
+      });
+      qBox.append(inlineAdd('أضف عبارة تحفّزك أو جملة تؤمن بها', function (t) { (S().quotes = S().quotes || []).push(t); save(); drawQ(); }));
+    }
+    drawQ();
+    root.append(card('عبارات اليوم', h('div', null, h('p', { class: 'muted', text: 'تظهر واحدة منها كل يوم في صفحة اليوم. اكتب ما يشبهك.' }), qBox)));
+    root.append(card('غايتي وقيمي', h('div', null, h('p', { class: 'muted', text: 'تظهر في صفحة اليوم لتذكّرك بالسبب.' }), btn('تعديل الغاية والقيم', editPurpose))));
+    var snaps = U.snapList(), sb = h('div', { class: 'slog' });
+    if (!snaps.length) sb.append(h('p', { class: 'muted', text: 'ستُنشأ أول نسخة تلقائية عندما تتوفر بيانات.' }));
+    snaps.forEach(function (sn) { sb.append(h('div', { class: 'logrow snap' }, h('span', { class: 'ld', text: U.nice(sn.date) }), h('span', { class: 'lm', text: sn.kb + ' KB' }), h('span'), h('span'), h('button', { class: 'mini', type: 'button', onclick: function () { U.confirmBox('استعادة نسخة ' + U.nice(sn.date) + '؟ تُحفظ حالتك الحالية احتياطاً قبل الاستعادة.', function () { if (U.snapRestore(sn.key)) location.reload(); }); } }, 'استعادة'))); });
+    root.append(card('نسخ تلقائية (آخر 7 أيام)', h('div', null, h('p', { class: 'muted', text: 'تُحفظ نسخة كل يوم داخل المتصفح نفسه، فتستطيع الرجوع إن حذفتَ شيئاً بالخطأ. هذه ليست بديلاً عن التصدير إلى ملف.' }), sb)));
     root.append(card('المجالات', h('div', null, h('p', { class: 'muted', text: 'المجالات تربط المهام والمهارات والعجلة معاً.' }), btn('إدارة المجالات', manageAreas))));
     root.append(card('اختصارات', h('ul', { class: 'keys' }, h('li', null, h('kbd', { text: 'N' }), ' أو ', h('kbd', { text: 'Ctrl+K' }), ' إضافة سريعة'), h('li', null, h('kbd', { text: '/' }), ' بحث'), h('li', null, h('kbd', { text: 'Enter' }), ' حفظ أي حقل إضافة سريع'))));
     root.append(card('منطقة الخطر', h('div', null, h('p', { class: 'muted', text: 'مسح كل البيانات والبدء من جديد.' }), btn('مسح كل شيء', function () { U.confirmBox('سيُحذف كل شيء نهائياً. هل صدّرت نسخة؟', function () { U.reset(U.seed()); location.reload(); }); }, 'danger'))));

@@ -1,16 +1,16 @@
 /* os.css: styles for the private Life OS page (kept separate from the public site's style.css) */
 :root {
-  --bg: #F1F4F2; --paper: #FFFFFF; --paper2: #E8EEEB; --ink: #0F1A1E; --muted: #55656C; --line: #D8E0DC;
-  --accent: #0F766E; --on-accent: #FFFFFF; --teal: #0F766E; --amber: #B45309; --good: #15803D; --bad: #C2362F; --warn: #B45309;
+  --bg: #ECEDEE; --paper: #F8F8F7; --paper2: #E3E5E6; --ink: #1F2326; --muted: #62696E; --line: #D3D6D8;
+  --accent: #3F6B69; --on-accent: #F8F8F7; --teal: #3F6B69; --amber: #8A6A2F; --good: #4F7A5A; --bad: #A5453F; --warn: #8A6A2F;
   --f: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif; --f-num: "Bricolage Grotesque", "Cairo", sans-serif;
-  --r: 14px; --shadow: 0 1px 2px rgba(15,40,40,.06), 0 8px 24px rgba(15,40,40,.05);
-  --h0: #E1E9E5; --h1: #B9E2D8; --h2: #6FCDBB; --h3: #2DA591; --h4: #0F766E;
+  --r: 14px; --shadow: 0 1px 2px rgba(20,25,28,.06), 0 8px 24px rgba(20,25,28,.05);
+  --h0: #DEE1E2; --h1: #C3D3D1; --h2: #93B0AD; --h3: #628582; --h4: #3F6B69;
 }
 [data-theme="dark"] {
-  --bg: #0A1013; --paper: #111A1E; --paper2: #19252A; --ink: #E9F1EF; --muted: #92A6AD; --line: #22313A;
-  --accent: #2DD4BF; --on-accent: #04201C; --teal: #2DD4BF; --amber: #F4B65A; --good: #4ADE80; --bad: #FF8A80; --warn: #F4B65A;
+  --bg: #121416; --paper: #1A1D20; --paper2: #22262A; --ink: #E7E9EA; --muted: #9AA1A6; --line: #2D3236;
+  --accent: #8FB8B4; --on-accent: #12181A; --teal: #8FB8B4; --amber: #D1AE72; --good: #7FBF9A; --bad: #E0928C; --warn: #D1AE72;
   --shadow: none;
-  --h0: #17242A; --h1: #12433F; --h2: #137A6D; --h3: #1FAE9A; --h4: #2DD4BF;
+  --h0: #23282B; --h1: #2F4644; --h2: #4A6E6B; --h3: #6C9490; --h4: #8FB8B4;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { color-scheme: light dark; }
@@ -251,3 +251,17 @@ body.focus .side, body.focus .top, body.focus .fab { display: none; } body.focus
 
 .arow input[type=text] { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; width: 100%; }
 .arow.col { margin-bottom: 8px; } .arow.col > .muted { text-align: center; }
+
+/* spirit of the day, ratings */
+.soul { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 8%, var(--paper)), var(--paper) 60%); }
+.quote { margin: 0 0 14px; padding: 4px 16px 4px 0; border-inline-start: 3px solid var(--accent); display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.quote p { font: 600 1.15rem/1.7 var(--f); }
+.purpose { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.purpose .ph { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; } .purpose p { font-size: .95rem; }
+.vals { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .val { font-size: .8rem; padding: 1px 12px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, var(--paper2)); }
+.ratebox .rh { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rate { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-bottom: 8px; }
+.rb { border: 1px solid var(--line); background: var(--paper2); border-radius: 10px; padding: 8px 0; font: 700 1rem var(--f-num); }
+.rb:hover { border-color: var(--accent); } .rb.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.logrow.snap { grid-template-columns: 150px 90px 1fr 1fr auto; }
+.hn small { font-weight: 400; }
