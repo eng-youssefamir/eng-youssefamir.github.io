@@ -1,6 +1,8 @@
 /* admin.js: edit the site's content from the browser and save it to GitHub.
    Saving needs the owner's private token, so nobody else can change anything. */
 (function () {
+  function osName() { try { var s = JSON.parse(localStorage.getItem('ya-os-v1') || 'null'); return (s && s.settings && s.settings.name) || 'نَسَق'; } catch (e) { return 'نَسَق'; } }
+  try { var ol = document.querySelector('a[href="os.html"].textlink'); if (ol) ol.textContent = osName(); } catch (e) { /* ignore */ }
   'use strict';
 
   var OWNER = 'eng-youssefamir';
@@ -668,9 +670,9 @@
     quick.forEach(function (q) { row.append(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: function () { goTo(q[1], q[2]); } }, q[0])); });
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'إضافة سريعة' }), row));
     panel.append(h('section', { class: 'block' }, h('h3', { text: 'أدواتك' }),
-      h('p', { class: 'block-help', text: 'نَسَق صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
+      h('p', { class: 'block-help', text: osName() + ' صفحة خاصة بك لإدارة المهام والعادات والمشاريع ووقت الدراسة والبومودورو. بياناتها تبقى في متصفحك فقط ولا تُرفع إلى الموقع.' }),
       h('div', { class: 'actions' },
-        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح نَسَق'),
+        h('a', { class: 'btn btn-primary btn-sm', href: 'os.html', target: '_blank', rel: 'noopener' }, 'فتح ' + osName()),
         h('a', { class: 'btn btn-ghost btn-sm', href: 'index.html', target: '_blank', rel: 'noopener' }, 'فتح الموقع'))));
   }
 

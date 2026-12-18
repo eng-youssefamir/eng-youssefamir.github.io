@@ -1,20 +1,20 @@
 /* os.css: styles for the private Life OS page (kept separate from the public site's style.css) */
 :root {
-  --bg: #EDF0F4; --paper: #FFFFFF; --paper2: #E6EAF0; --ink: #141B24; --muted: #596574; --line: #D5DBE4;
-  --accent: #0E7C86; --accent2: #5B5BD6; --on-accent: #FFFFFF; --teal: #0E7C86; --amber: #C2680A; --good: #168A52; --bad: #D13C3C; --warn: #C2680A;
+  --bg: #E6F0FF; --paper: #FFFFFF; --paper2: #EDF3FD; --ink: #121B2E; --muted: #55637D; --line: #CFDAEE;
+  --accent: #0A8F9C; --accent2: #6D5BE8; --on-accent: #FFFFFF; --teal: #0A8F9C; --amber: #C8680B; --good: #14894F; --bad: #D13C3C; --warn: #C8680B;
   --f: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif; --f-num: "Bricolage Grotesque", "Cairo", sans-serif;
-  --r: 14px; --shadow: 0 1px 2px rgba(20,30,50,.06), 0 10px 30px rgba(20,30,60,.07);
-  --h0: #DDE3EA; --h1: #BDE5E6; --h2: #79CFCB; --h3: #2DA9B0; --h4: #0E7C86;
-  --glass: rgba(255,255,255,.78);
-  --b1: rgba(45,190,170,.38); --b2: rgba(140,110,240,.30); --b3: rgba(250,170,110,.36); --b4: rgba(90,150,240,.30);
+  --r: 14px; --shadow: 0 1px 2px rgba(20,30,70,.06), 0 12px 32px rgba(40,60,140,.12);
+  --h0: #DCE6F6; --h1: #B7E8EA; --h2: #6FD3D1; --h3: #26AEB6; --h4: #0A8F9C;
+  --glass: rgba(255,255,255,.74);
+  --b1: rgba(20,200,180,.55); --b2: rgba(140,100,255,.45); --b3: rgba(255,150,90,.50); --b4: rgba(60,140,255,.45); --b5: rgba(255,100,170,.35);
 }
 [data-theme="dark"] {
-  --bg: #0C0F14; --paper: #141922; --paper2: #1C232E; --ink: #E9EEF5; --muted: #95A2B3; --line: #26303D;
-  --accent: #3CCFC0; --accent2: #8B8CFF; --on-accent: #08201D; --teal: #3CCFC0; --amber: #FFB066; --good: #5BE08F; --bad: #FF8A8A; --warn: #FFB066;
+  --bg: #121B36; --paper: #1A2646; --paper2: #233259; --ink: #F1F5FF; --muted: #AAB8D8; --line: #34457A;
+  --accent: #3DE0CE; --accent2: #9A8BFF; --on-accent: #06221F; --teal: #3DE0CE; --amber: #FFB866; --good: #62E79A; --bad: #FF8F8F; --warn: #FFB866;
   --shadow: none;
-  --h0: #1A2430; --h1: #17454A; --h2: #1C7A80; --h3: #28B0B5; --h4: #3CCFC0;
-  --glass: rgba(20,25,34,.78);
-  --b1: rgba(30,170,150,.30); --b2: rgba(110,80,230,.30); --b3: rgba(230,120,60,.20); --b4: rgba(50,110,230,.28);
+  --h0: #1D2B52; --h1: #1B5A63; --h2: #1F8E93; --h3: #2CC1C0; --h4: #3DE0CE;
+  --glass: rgba(26,38,70,.66);
+  --b1: rgba(20,200,175,.46); --b2: rgba(130,95,255,.50); --b3: rgba(255,120,90,.32); --b4: rgba(50,130,255,.50); --b5: rgba(255,90,170,.30);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { color-scheme: light dark; }
@@ -403,3 +403,24 @@ body.authing { overflow: hidden; }
 .ai-in textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ai-setup ol { padding-inline-start: 20px; line-height: 2; } .ai-setup a { color: var(--accent); }
 .ai-setup .aform { grid-template-columns: 1fr auto; } @media (max-width: 560px) { .ai-setup .aform { grid-template-columns: 1fr; } .ai-m { max-width: 94%; } }
+
+/* ===== v3: brighter, livelier background (two drifting colour layers over a gradient base) ===== */
+body { background: linear-gradient(160deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 78%, var(--accent2)) 55%, color-mix(in srgb, var(--bg) 82%, var(--accent)) 100%) fixed; }
+body::before { background:
+    radial-gradient(36% 42% at 14% 20%, var(--b1), transparent 70%),
+    radial-gradient(34% 40% at 86% 14%, var(--b2), transparent 70%),
+    radial-gradient(40% 44% at 78% 86%, var(--b3), transparent 70%),
+    radial-gradient(36% 40% at 10% 84%, var(--b4), transparent 70%);
+  animation: aurora 24s ease-in-out infinite alternate; }
+body::after { content: ""; position: fixed; inset: -30%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(30% 34% at 50% 8%, var(--b5), transparent 70%),
+    radial-gradient(28% 32% at 92% 52%, var(--b1), transparent 70%),
+    radial-gradient(30% 34% at 6% 50%, var(--b2), transparent 70%);
+  animation: aurora2 31s ease-in-out infinite alternate; will-change: transform; }
+@keyframes aurora2 { 0% { transform: translate3d(3%, 2%, 0) rotate(0) scale(1.05); } 50% { transform: translate3d(-5%, 4%, 0) rotate(-10deg) scale(1); } 100% { transform: translate3d(4%, -4%, 0) rotate(8deg) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { body::after { animation: none; } }
+.side, .top { background: var(--glass); }
+
+.md p { margin: 0 0 6px; } .md p:last-child { margin: 0; } .md ul { margin: 4px 0 6px; padding-inline-start: 20px; } .md li { margin: 2px 0; }
+.ai-m.a .md { white-space: normal; }
