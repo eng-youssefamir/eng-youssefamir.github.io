@@ -990,7 +990,7 @@
   V.settings = function (root) {
     var st = S().settings;
     if (!st.studyDays) st.studyDays = 5; if (!st.minSession) st.minSession = 25; if (!st.wheelDays) st.wheelDays = 14; if (!Array.isArray(st.restDays)) st.restDays = [];
-    root.append(head('الإعدادات', 'بياناتك محفوظة في هذا المتصفح فقط'));
+    root.append(head('الإعدادات', OS.sync && OS.sync.user() ? 'بياناتك محفوظة في حسابك وفي هذا الجهاز' : 'بياناتك محفوظة في هذا المتصفح فقط'));
     function num(label, k, a, b, unit, after) {
       var i = h('input', { type: 'number', min: a, max: b, value: st[k], dir: 'ltr', 'aria-label': label });
       i.addEventListener('change', function () { st[k] = U.clamp(Math.round(+i.value) || a, a, b); i.value = st[k]; save(); if (after) after(); });
@@ -999,6 +999,7 @@
     var nm = h('input', { type: 'text', value: st.name || '', dir: 'auto', maxlength: 24, 'aria-label': 'اسم المنظومة' });
     nm.addEventListener('change', function () { st.name = nm.value.trim() || 'نَسَق'; nm.value = st.name; save(); OS.paintBrand(); document.title = st.name; });
     root.append(card('الاسم', h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'اسم منظومتك' }), nm), h('p', { class: 'muted', text: 'يظهر في الشريط الجانبي وعنوان التبويب والتنبيهات. غيّره متى شئت.' }))));
+    if (OS.sync) root.append(OS.sync.card());
     root.append(card('الأهداف', h('div', null, h('p', { class: 'muted', text: 'تُقاس بها شرائط التقدم في اليوم والمهارات والمراجعة الأسبوعية.' }),
       h('div', { class: 'fgrid' }, num('هدف التعلّم اليومي', 'dailyGoal', 10, 1440, 'دقيقة'), num('هدف التعلّم الأسبوعي', 'weeklyGoal', 30, 10080, 'دقيقة')))));
     /* measuring rules: everything the automatic evaluation compares against is yours to set */
