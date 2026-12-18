@@ -373,3 +373,12 @@ body.authing { overflow: hidden; }
 @media (max-width: 720px) { .pill.sync { display: none; } }
 
 .card p + .vact { margin-top: 12px; }
+
+/* ===== profile ===== */
+.av { --s: 40px; width: var(--s); height: var(--s); flex: none; border-radius: 50%; overflow: hidden; display: inline-grid; place-items: center; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: var(--on-accent); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent); }
+.av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av b { font-size: calc(var(--s) * .46); font-family: var(--f-num); line-height: 1; }
+.greet { display: flex; align-items: center; gap: 14px; }
+.avbtn { border: 0; background: none; padding: 2px; cursor: pointer; border-radius: 50%; transition: transform .2s; } .avbtn:hover { transform: scale(1.08); }
+.avbtn .av { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.profrow { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; } .profform { flex: 1; min-width: 220px; display: grid; gap: 10px; }

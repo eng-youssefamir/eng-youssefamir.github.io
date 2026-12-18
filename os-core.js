@@ -81,7 +81,7 @@
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
     return {
       v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
-      purpose: { mission: '', values: [] },
+      purpose: { mission: '', values: [] }, profile: { name: '', avatar: '' },
       quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
       pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
       settings: { name: 'نَسَق', work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,

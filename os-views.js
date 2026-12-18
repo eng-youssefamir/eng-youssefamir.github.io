@@ -187,7 +187,10 @@
     var mins = U.skillMinutes(null, td, td), goal = S().settings.dailyGoal || 120;
     var hb = S().habits, hbDone = hb.filter(function (x) { return x.log[td]; }).length;
     var pomos = S().sessions.filter(function (x) { return x.date === td && x.src === 'pomodoro'; }).length;
-    root.append(head(greet, U.nice(td), [btn('+ مهمة', function () { U.quickAdd('task'); }, 'primary'), btn('سجّل وقت تعلّم', function () { U.openStudy(); })]));
+    var pf = S().profile || {};
+    var hd0 = head(greet + (pf.name ? ' يا ' + pf.name : ''), U.nice(td), [btn('+ مهمة', function () { U.quickAdd('task'); }, 'primary'), btn('سجّل وقت تعلّم', function () { U.openStudy(); })]);
+    (function () { var left = hd0.firstChild, inner = h('div', null); while (left.firstChild) inner.append(left.firstChild); left.classList.add('greet'); left.append(avatar(56), inner); })();
+    root.append(hd0);
     var bb = backupBanner(); if (bb) root.append(bb);
     root.append(yearCard());
     root.append(h('div', { class: 'stats' },
@@ -799,6 +802,41 @@
       h('div', { class: 'ms' }, gauge(ev && ev.score), h('div', null, h('b', { text: OS.ins.grade(ev && ev.score) }), h('p', { class: 'muted', text: first ? first.text : 'سجّل نشاطك ليُحسب تقييمك.', dir: 'auto' }))));
   }
 
+
+  /* ================= PROFILE (name + photo) ================= */
+  function avatar(size) {
+    var p = S().profile || {}, nm = (p.name || '').trim(), ini = nm ? Array.from(nm)[0].toUpperCase() : '';
+    var el = h('span', { class: 'av', style: { '--s': size + 'px' }, 'aria-hidden': 'true' });
+    if (p.avatar) el.append(h('img', { src: p.avatar, alt: '' })); else el.append(h('b', { text: ini || '◔' }));
+    return el;
+  }
+  function resizePhoto(file, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var n = 192, c = document.createElement('canvas'), s = Math.min(im.width, im.height);
+        c.width = c.height = n; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, n, n);
+        cb(c.toDataURL('image/jpeg', 0.82));
+      };
+      im.onerror = function () { U.toast('تعذّر قراءة هذه الصورة.'); };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function profileCard() {
+    var pf = S().profile || (S().profile = { name: '', avatar: '' });
+    var nm = h('input', { type: 'text', value: pf.name || '', dir: 'auto', maxlength: 30, placeholder: 'اسمك كما تحب أن نناديك', 'aria-label': 'اسمك' });
+    nm.addEventListener('change', function () { pf.name = nm.value.trim().slice(0, 30); save(); U.toast('حُفظ الاسم.'); rerender(); });
+    var file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'اختر صورة' });
+    file.addEventListener('change', function () { var f = file.files && file.files[0]; if (!f) return; if (f.size > 15e6) { U.toast('الصورة كبيرة جداً.'); return; } resizePhoto(f, function (d) { pf.avatar = d; save(); rerender(); }); });
+    return card('ملفي الشخصي', h('div', { class: 'profrow' }, avatar(84),
+      h('div', { class: 'profform' }, h('label', { class: 'field' }, h('span', { text: 'الاسم' }), nm),
+        h('div', { class: 'vact' }, h('button', { class: 'btn', type: 'button', onclick: function () { file.click(); } }, pf.avatar ? 'تغيير الصورة' : 'إضافة صورة'), pf.avatar ? h('button', { class: 'btn', type: 'button', onclick: function () { pf.avatar = ''; save(); rerender(); } }, 'إزالة الصورة') : null, file),
+        h('p', { class: 'muted fine', text: 'تظهر الصورة والاسم لك أنت فقط. تُصغَّر الصورة تلقائياً وتُحفظ مع بياناتك.' }))));
+  }
+  OS.avatar = avatar;
+
   /* ================= DAY EVALUATION + ANALYSIS ================= */
   var CAUSE = { tasks: 'المهام', study: 'التعلّم', habits: 'العادات', focus: 'جودة التركيز', well: 'المزاج' };
   function bandCls(s) { return s == null ? 'nd' : s >= 75 ? 'b4' : s >= 55 ? 'b3' : s >= 35 ? 'b2' : 'b1'; }
@@ -999,6 +1037,7 @@
     var nm = h('input', { type: 'text', value: st.name || '', dir: 'auto', maxlength: 24, 'aria-label': 'اسم المنظومة' });
     nm.addEventListener('change', function () { st.name = nm.value.trim() || 'نَسَق'; nm.value = st.name; save(); OS.paintBrand(); document.title = st.name; });
     root.append(card('الاسم', h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'اسم منظومتك' }), nm), h('p', { class: 'muted', text: 'يظهر في الشريط الجانبي وعنوان التبويب والتنبيهات. غيّره متى شئت.' }))));
+    root.append(profileCard());
     if (OS.sync) root.append(OS.sync.card());
     root.append(card('الأهداف', h('div', null, h('p', { class: 'muted', text: 'تُقاس بها شرائط التقدم في اليوم والمهارات والمراجعة الأسبوعية.' }),
       h('div', { class: 'fgrid' }, num('هدف التعلّم اليومي', 'dailyGoal', 10, 1440, 'دقيقة'), num('هدف التعلّم الأسبوعي', 'weeklyGoal', 30, 10080, 'دقيقة')))));
@@ -1128,6 +1167,8 @@
   var lastView = '';
   OS.on('rendered', function () {
     var v = location.hash;
+    var tb = document.getElementById('avbtn'), th = document.getElementById('theme');
+    if (th) { var nb = h('button', { id: 'avbtn', class: 'avbtn', type: 'button', 'aria-label': 'ملفي الشخصي', title: 'ملفي الشخصي', onclick: function () { OS.go('settings'); } }, OS.avatar(34)); if (tb) tb.replaceWith(nb); else th.after(nb); }
     var els = document.querySelectorAll('#view .stat strong, #view .g-t');
     /* animate numbers only when the page changes, not on every small edit */
     var view = document.getElementById('view');

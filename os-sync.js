@@ -9,6 +9,7 @@
   function S() { return OS.S; }
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  var pendingName = '';
   var sess = lsGet(AUTH), state = sess ? 'idle' : 'guest', paused = false, pushTimer = 0, pushing = false, dirty = false, chip = null, lastErr = '';
 
   /* ---------- low-level requests ---------- */
@@ -102,8 +103,9 @@
     var email = h('input', { type: 'email', autocomplete: 'email', dir: 'ltr', required: true, placeholder: 'البريد الإلكتروني', 'aria-label': 'البريد الإلكتروني' });
     var pass = h('input', { type: 'password', autocomplete: mode === 'up' ? 'new-password' : 'current-password', dir: 'ltr', required: true, minlength: 8, placeholder: 'كلمة المرور (8 أحرف فأكثر)', 'aria-label': 'كلمة المرور' });
     var msg = h('p', { class: 'amsg', role: 'status', text: notice || '' });
+    var nameIn = mode === 'up' ? h('input', { type: 'text', autocomplete: 'given-name', dir: 'auto', maxlength: 30, placeholder: 'اسمك (يظهر في التحية)', 'aria-label': 'اسمك' }) : null;
     var go = h('button', { class: 'btn primary', type: 'submit', text: mode === 'up' ? 'إنشاء الحساب' : 'تسجيل الدخول' });
-    var form = h('form', { class: 'aform', novalidate: true }, email, pass, go);
+    var form = h('form', { class: 'aform', novalidate: true }, nameIn, email, pass, go);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault(); msg.className = 'amsg'; msg.textContent = '';
       if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) { msg.className = 'amsg bad'; msg.textContent = 'اكتب بريداً إلكترونياً صحيحاً.'; return; }
@@ -112,7 +114,7 @@
       var body = { email: email.value.trim(), password: pass.value }, redir = '?redirect_to=' + encodeURIComponent(location.origin + location.pathname);
       var req = mode === 'up' ? api('/auth/v1/signup' + redir, { method: 'POST', body: body }) : api('/auth/v1/token?grant_type=password', { method: 'POST', body: body });
       req.then(function (r) {
-        if (r && r.access_token) { setSession(r); try { localStorage.removeItem(GUEST); } catch (e) { /* ignore */ } hideAuth(); U.toast('أهلاً بك'); return reconcile(); }
+        if (r && r.access_token) { pendingName = nameIn ? nameIn.value.trim().slice(0, 30) : ''; setSession(r); try { localStorage.removeItem(GUEST); } catch (e) { /* ignore */ } hideAuth(); U.toast('أهلاً بك'); return reconcile().then(function () { if (pendingName && S().profile && !S().profile.name) { S().profile.name = pendingName; OS.save(); OS.render(); } pendingName = ''; }); }
         msg.className = 'amsg ok'; msg.textContent = 'أرسلنا رسالة تأكيد إلى بريدك. اضغط الرابط فيها ثم عُد وسجّل الدخول.';
       }).catch(function (e) { msg.className = 'amsg bad'; msg.textContent = say(e); }).then(function () { go.disabled = false; go.textContent = mode === 'up' ? 'إنشاء الحساب' : 'تسجيل الدخول'; });
     });
