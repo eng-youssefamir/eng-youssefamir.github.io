@@ -394,7 +394,7 @@
   var NAV = [
     ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'], ['goals', 'الأهداف والمواعيد', '◎'],
     ['habits', 'العادات', '↻'], ['skills', 'المهارات والتعلّم', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
-    ['analysis', 'التحليل والأداء', '◈'], ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
+    ['analysis', 'التحليل والأداء', '◈'], ['assistant', 'المساعد', '✧'], ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
   var current = 'today', arg = null;
   function route() {
@@ -560,7 +560,7 @@
   function boot() {
     /* the page scripts are deferred: wait until every one of them has run, even if one is slow to download */
     if (booted) return;
-    if (!OS.views || !OS.views.today || !OS.ins) { setTimeout(boot, 25); return; }
+    if (!OS.views || !OS.views.today || !OS.views.assistant || !OS.ins) { setTimeout(boot, 25); return; }
     booted = true;
     applyTheme(); paintBrand(); snapshot();
     var nav = $('#nav');

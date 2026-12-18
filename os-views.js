@@ -15,6 +15,7 @@
     return h('div', { class: 'vhead' }, h('div', null, h('h1', { text: title }), sub ? h('p', { class: 'sub', text: sub }) : null), h('div', { class: 'vact' }, actions || []));
   }
   function btn(label, fn, cls) { return h('button', { class: 'btn ' + (cls || ''), type: 'button', onclick: fn }, label); }
+  OS.ui = { head: head, card: function () { return card.apply(null, arguments); } };
   function empty(msg, action) { return h('div', { class: 'empty' }, h('p', { text: msg }), action || null); }
   function card(title, body, extra) {
     return h('section', { class: 'card' }, title ? h('div', { class: 'card-h' }, h('h2', { text: title }), extra || null) : null, body);
