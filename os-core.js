@@ -396,7 +396,7 @@
   var NAV = [
     ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'], ['goals', 'الأهداف والمواعيد', '◎'],
     ['habits', 'العادات', '↻'], ['skills', 'المهارات والدراسة', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
-    ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
+    ['analysis', 'التحليل والأداء', '◈'], ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
   var current = 'today', arg = null;
   function route() {
@@ -415,6 +415,7 @@
     var meta = NAV.filter(function (n) { return n[0] === current; })[0];
     $('#crumb').textContent = meta ? meta[1] : '';
     window.scrollTo(0, sy);
+    OS.emit('rendered');
   }
   OS.render = render; OS.save = save; OS.go = function (v) { location.hash = '#' + v; };
   OS.on('data', function () { render(); });

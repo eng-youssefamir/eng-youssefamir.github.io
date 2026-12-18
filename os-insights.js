@@ -56,15 +56,23 @@
   }
 
   /* ---------- scoring ---------- */
-  var W = { tasks: 25, study: 20, consist: 10, habits: 15, focus: 10, balance: 5, plan: 5, well: 10 };
+  var W0 = { tasks: 25, study: 20, consist: 10, habits: 15, focus: 10, balance: 5, plan: 5, well: 10 };
   var NAMES = { tasks: 'إنجاز المهام', study: 'وقت الدراسة', consist: 'الانتظام', habits: 'العادات', focus: 'جودة التركيز', balance: 'التوازن بين المجالات', plan: 'دقة التقدير', well: 'الحالة والمزاج' };
+  var W = W0;
+  /* user-defined measuring rules (Settings -> معايير التقييم); defaults used when unset */
+  function cfg() {
+    var s = S().settings, w = {}, sw = s.weights || {};
+    Object.keys(W0).forEach(function (k) { w[k] = sw[k] != null && sw[k] >= 0 ? +sw[k] : W0[k]; });
+    return { dailyGoal: s.dailyGoal || 120, weeklyGoal: s.weeklyGoal || 600, studyDays: s.studyDays || 5, minSession: s.minSession || 25,
+      restDays: Array.isArray(s.restDays) ? s.restDays : [], win: s.wheelDays || 14, weights: w };
+  }
   function grade(s) { return s == null ? '-' : s >= 85 ? 'ممتاز' : s >= 70 ? 'جيد جداً' : s >= 55 ? 'جيد' : s >= 40 ? 'متوسط' : 'يحتاج إعادة ضبط'; }
   function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
 
   function evaluate(from, to) {
     var st = S(), td = U.today(), end = to > td ? td : to;
     if (end < from) return null;
-    var days = Math.round((U.parse(end) - U.parse(from)) / 864e5) + 1, c = {}, why = {}, i, d;
+    var K = cfg(), W = K.weights, days = Math.round((U.parse(end) - U.parse(from)) / 864e5) + 1, c = {}, why = {}, i, d;
     /* tasks due in the period */
     var due = 0, done = 0;
     for (i = 0; i < days; i++) { d = U.addDays(from, i); U.tasksOn(d).forEach(function (t) { due++; if (U.isDone(t, d)) done++; }); }
@@ -72,9 +80,9 @@
     /* study volume + consistency */
     var sess = st.sessions.filter(function (x) { return x.date >= from && x.date <= end; }), mins = sess.reduce(function (n, x) { return n + x.minutes; }, 0), sd = {};
     sess.forEach(function (x) { sd[x.date] = 1; });
-    var studyDays = Object.keys(sd).length, goal = (st.settings.weeklyGoal || 0) * days / 7;
+    var studyDays = Object.keys(sd).length, goal = K.weeklyGoal * days / 7;
     if (goal) { c.study = Math.min(100, mins / goal * 100); why.study = U.fmtMin(mins) + ' من هدف ' + U.fmtMin(goal); }
-    if (days >= 3 && (goal || sess.length)) { c.consist = Math.min(100, studyDays / (days * 5 / 7) * 100); why.consist = 'دراسة في ' + studyDays + ' من ' + days + ' أيام'; }
+    if (days >= 3 && (goal || sess.length)) { c.consist = Math.min(100, studyDays / (days * K.studyDays / 7) * 100); why.consist = 'دراسة في ' + studyDays + ' من ' + days + ' أيام'; }
     /* habits against their own weekly target */
     if (st.habits.length) {
       var rs = st.habits.map(function (h) { var n = 0; for (var k = 0; k < days; k++) if (h.log[U.addDays(from, k)]) n++; var need = Math.max(1, (h.target || 7) / 7 * days); return Math.min(1, n / need); });
@@ -82,9 +90,9 @@
     }
     /* focus quality: session length and share of deep (25+ min) work */
     if (sess.length) {
-      var avgLen = mins / sess.length, deep = sess.filter(function (x) { return x.minutes >= 25; }).reduce(function (n, x) { return n + x.minutes; }, 0);
-      c.focus = Math.min(100, avgLen / 25 * 100) * 0.5 + (mins ? deep / mins * 100 : 0) * 0.5;
-      why.focus = 'متوسط الجلسة ' + Math.round(avgLen) + ' د، و' + Math.round(mins ? deep / mins * 100 : 0) + '% منها جلسات 25 د فأكثر';
+      var avgLen = mins / sess.length, deep = sess.filter(function (x) { return x.minutes >= K.minSession; }).reduce(function (n, x) { return n + x.minutes; }, 0);
+      c.focus = Math.min(100, avgLen / K.minSession * 100) * 0.5 + (mins ? deep / mins * 100 : 0) * 0.5;
+      why.focus = 'متوسط الجلسة ' + Math.round(avgLen) + ' د، و' + Math.round(mins ? deep / mins * 100 : 0) + '% منها جلسات ' + K.minSession + ' د فأكثر';
     }
     /* balance: how many life areas got real time */
     var touched = {};
@@ -106,6 +114,7 @@
 
     var sw = 0, sc = 0;
     Object.keys(c).forEach(function (k) { sw += W[k]; sc += W[k] * c[k]; });
+    sw = sw || 0;
     var active = {}; sess.forEach(function (x) { active[x.date] = 1; });
     for (i = 0; i < days; i++) { d = U.addDays(from, i); if (U.tasksOn(d).some(function (t) { return U.isDone(t, d); })) active[d] = 1; if (Object.keys(st.habits).length && st.habits.some(function (h) { return h.log[d]; })) active[d] = 1; }
     var activeDays = Object.keys(active).length;
@@ -115,7 +124,7 @@
 
   /* ---------- plain-language findings ---------- */
   function insights(ev, prev, self) {
-    var out = [], c = ev.comp, st = S();
+    var out = [], c = ev.comp, st = S(), K0 = cfg;
     function add(type, text) { out.push({ type: type, text: text }); }
     if (ev.score != null && prev && prev.score != null) {
       var dd = Math.round(ev.score - prev.score);
@@ -146,11 +155,8 @@
     }
     var od = U.overdue().length;
     if (od >= 5) add('warn', 'لديك ' + od + ' مهمة متأخرة. اجلس عشر دقائق وصفّها: أنجز أو أجّل بتاريخ جديد أو احذف.');
-    var lowArea = st.areas.slice().sort(function (a, b) { return a.score - b.score; })[0];
-    if (lowArea && lowArea.score <= 4) {
-      var got = ev.sessions.some(function (x) { var sk = U.byId(st.skills, x.skillId); return sk && sk.areaId === lowArea.id; }) || st.tasks.some(function (t) { return t.areaId === lowArea.id && U.isDone(t, ev.to) && U.occurs(t, ev.to); });
-      if (!got) add('tip', 'مجال «' + lowArea.name + '» تقيّمه بـ ' + lowArea.score + '/10 ولم ينل وقتاً في هذه الفترة. ضع له مهمة صغيرة واحدة.');
-    }
+    var as = areaScores(K0().win).filter(function (a) { return a.score != null; }).sort(function (a, b) { return a.score - b.score; })[0];
+    if (as && as.score <= 4) add('tip', 'مجال «' + as.area.name + '» حصل على ' + as.score.toFixed(1) + '/10 تلقائياً (' + as.why + '). ضع له مهمة صغيرة واحدة هذا الأسبوع.');
     /* mood vs study */
     var hi = [], lo = [];
     for (var i = 0; i < ev.days; i++) { var d = U.addDays(ev.from, i), m = st.mood[d]; if (m && m.mood) (m.mood >= 4 ? hi : lo).push(ev.sessions.filter(function (x) { return x.date === d; }).reduce(function (n, x) { return n + x.minutes; }, 0)); }
@@ -177,5 +183,102 @@
     return out.sort(function (a, b) { return order[a.type] - order[b.type]; }).slice(0, 8);
   }
 
-  OS.ins = { evaluate: evaluate, insights: insights, analyze: analyze, collectTexts: collectTexts, grade: grade, NAMES: NAMES, W: W, norm: norm };
+  /* ---------- one day, evaluated automatically ---------- */
+  function firstDate() {
+    var st = S(), m = U.today();
+    st.sessions.forEach(function (x) { if (x.date < m) m = x.date; });
+    st.tasks.forEach(function (t) { if (t.created) { var d = U.ymd(new Date(t.created)); if (d < m) m = d; } });
+    st.habits.forEach(function (h) { Object.keys(h.log || {}).forEach(function (d) { if (d < m) m = d; }); });
+    Object.keys(st.mood).forEach(function (d) { if (d < m) m = d; });
+    return m;
+  }
+  var DAYCOMP = ['tasks', 'study', 'habits', 'focus', 'well'];
+  function dayEval(d) {
+    var st = S(), K = cfg(), W = K.weights, td = U.today();
+    if (d > td) return null;
+    var c = {}, why = {}, i;
+    var ts = U.tasksOn(d), due = ts.length, done = ts.filter(function (t) { return U.isDone(t, d); }).length;
+    if (due) { c.tasks = done / due * 100; why.tasks = 'أنجزت ' + done + ' من ' + due + ' مهام'; }
+    var sess = st.sessions.filter(function (x) { return x.date === d; }), mins = sess.reduce(function (n, x) { return n + x.minutes; }, 0);
+    var rest = K.restDays.indexOf(U.parse(d).getDay()) >= 0;
+    if (rest) { if (mins) { c.study = 100; why.study = 'يوم راحة وقد درست ' + U.fmtMin(mins); } }
+    else { c.study = Math.min(100, mins / K.dailyGoal * 100); why.study = mins ? 'درست ' + U.fmtMin(mins) + ' من هدف ' + U.fmtMin(K.dailyGoal) : 'لم تسجّل أي دراسة (الهدف ' + U.fmtMin(K.dailyGoal) + ')'; }
+    var need = st.habits.reduce(function (n, h) { return n + (h.target || 7) / 7; }, 0), logged = st.habits.filter(function (h) { return h.log && h.log[d]; }).length;
+    if (need >= 0.5) { c.habits = Math.min(100, logged / Math.max(1, Math.round(need)) * 100); why.habits = 'سجّلت ' + logged + ' من ' + st.habits.length + ' عادات'; }
+    if (sess.length) {
+      var avgLen = mins / sess.length, deep = sess.filter(function (x) { return x.minutes >= K.minSession; }).reduce(function (n, x) { return n + x.minutes; }, 0);
+      c.focus = Math.min(100, avgLen / K.minSession * 100) * 0.5 + deep / mins * 50;
+      why.focus = 'متوسط جلستك ' + Math.round(avgLen) + ' د (الحد ' + K.minSession + ' د)';
+    }
+    var m = st.mood[d], parts = [], tx = analyze(collectTexts(d, d));
+    if (m && m.mood) parts.push((m.mood - 1) / 4 * 100);
+    if (tx.hits >= 2) parts.push((tx.sentiment + 1) / 2 * 100);
+    if (parts.length) { c.well = avg(parts); why.well = (m && m.mood ? 'مزاجك ' + m.mood + '/5' : '') + (tx.hits >= 2 ? (m && m.mood ? ' ونبرة كتابتك ' : 'نبرة كتابتك ') + (tx.sentiment < -0.15 ? 'سلبية' : tx.sentiment > 0.15 ? 'إيجابية' : 'محايدة') : ''); }
+    var sw = 0, sc = 0, gaps = [], strong = [];
+    DAYCOMP.forEach(function (k) { if (c[k] != null && W[k] > 0) { sw += W[k]; sc += W[k] * c[k]; gaps.push([k, W[k] * (100 - c[k]), c[k]]); } });
+    var score = sw ? sc / sw : null;
+    var act = !!(sess.length || done || logged || (m && (m.mood || m.note || m.intent)));
+    var weak = [], good = [];
+    gaps.sort(function (a, b) { return b[1] - a[1]; }).forEach(function (g) { if (g[2] < 60) weak.push(g[0]); else if (g[2] >= 85) good.push(g[0]); });
+    var weakText = weak.map(function (k) { return why[k]; }), goodText = good.map(function (k) { return why[k]; });
+    if (due >= 6 && c.tasks < 50) weakText.push('جدولت ' + due + ' مهام في يوم واحد، وهذا أكبر مما يتسع له وقتك');
+    if (m && m.mood && m.mood <= 2 && c.study != null && c.study < 60) weakText.push('مزاجك المنخفض ربما أثّر على دراستك');
+    if (!act) { weakText.unshift('لم تسجّل أي نشاط، فلا يمكن للنظام أن يقيس ما حدث'); }
+    var verdict = score == null ? 'لا بيانات' : score >= 75 ? 'يوم قوي' : score >= 55 ? 'يوم جيد' : score >= 35 ? 'يوم ضعيف' : 'يوم متعثر';
+    return { d: d, score: score, comp: c, why: why, weakKeys: weak, goodKeys: good, weak: weakText, good: goodText, cause: weak[0] || null, verdict: verdict, active: act, mins: mins, rest: rest };
+  }
+
+  /* ---------- a window of days: strong/weak days, weekday and hour patterns ---------- */
+  function profile(n) {
+    var td = U.today(), fd = firstDate(), from = U.addDays(td, -(n - 1)); if (from < fd) from = fd;
+    var days = [], i, len = Math.round((U.parse(td) - U.parse(from)) / 864e5) + 1;
+    for (i = 0; i < len; i++) { var e = dayEval(U.addDays(from, i)); if (e && e.score != null) days.push(e); }
+    var byWd = U.weekOrder().map(function (dw) { return { dw: dw, n: 0, sum: 0, mins: 0, causes: {} }; });
+    var causes = {}, hours = [], good = 0, weakN = 0, sum = 0, run = 0, best = 0;
+    for (i = 0; i < 24; i++) hours.push(0);
+    days.forEach(function (e) {
+      var w = byWd[U.dayIdx(U.parse(e.d).getDay())]; w.n++; w.sum += e.score; w.mins += e.mins;
+      sum += e.score; if (e.score >= 55) good++; if (e.score < 40) { weakN++; if (e.cause) { causes[e.cause] = (causes[e.cause] || 0) + 1; w.causes[e.cause] = (w.causes[e.cause] || 0) + 1; } }
+    });
+    for (i = days.length - 1; i >= 0 && days[i].score >= 55; i--) run++;
+    var cur = 0; days.forEach(function (e) { cur = e.score >= 55 ? cur + 1 : 0; if (cur > best) best = cur; });
+    S().sessions.forEach(function (x) { if (x.at && x.date >= from) hours[new Date(x.at).getHours()] += x.minutes; });
+    var sorted = days.slice().sort(function (a, b) { return b.score - a.score; });
+    byWd.forEach(function (w) { w.avg = w.n ? w.sum / w.n : null; w.cause = Object.keys(w.causes).sort(function (a, b) { return w.causes[b] - w.causes[a]; })[0] || null; });
+    var withData = byWd.filter(function (w) { return w.n >= 2; });
+    return { from: from, days: days, avg: days.length ? sum / days.length : null, good: good, weakN: weakN, causes: causes, hours: hours, byWd: byWd,
+      bestWd: withData.slice().sort(function (a, b) { return b.avg - a.avg; })[0] || null, worstWd: withData.slice().sort(function (a, b) { return a.avg - b.avg; })[0] || null,
+      best: sorted.slice(0, 5), worst: sorted.slice(-5).reverse(), streak: run, bestStreak: best };
+  }
+
+  /* ---------- life wheel: every area scored from real data against targets you set ---------- */
+  function areaScores(win) {
+    var st = S(), td = U.today(), from = U.addDays(td, -(win - 1)), out = [];
+    st.areas.forEach(function (a) {
+      var parts = [], why = [], mins = 0, due = 0, done = 0, hits = 0, need = 0, hn = 0;
+      st.sessions.forEach(function (x) { if (x.date >= from && x.date <= td) { var sk = U.byId(st.skills, x.skillId); if (sk && sk.areaId === a.id) mins += x.minutes; } });
+      for (var i = 0; i < win; i++) { var d = U.addDays(from, i); U.tasksOn(d).forEach(function (t) { if (t.areaId === a.id) { due++; if (U.isDone(t, d)) done++; } }); }
+      st.habits.forEach(function (h) { if (h.areaId === a.id) { hn++; need += Math.max(1, (h.target || 7) / 7 * win); for (var k = 0; k < win; k++) if (h.log && h.log[U.addDays(from, k)]) hits++; } });
+      if (a.goalH > 0) { var tg = a.goalH * 60 * win / 7; parts.push(Math.min(1, mins / tg)); why.push('دراسة ' + U.fmtMin(mins) + ' من ' + U.fmtMin(Math.round(tg))); }
+      if (a.goalT > 0) { var tt = a.goalT * win / 7; parts.push(Math.min(1, done / tt)); why.push(done + ' مهام من ' + Math.round(tt * 10) / 10); }
+      else if (due >= 1) { parts.push(done / due); why.push(done + ' من ' + due + ' مهام مجدولة'); }
+      if (hn) { parts.push(Math.min(1, hits / need)); why.push('عادات ' + hits + '/' + Math.round(need)); }
+      out.push({ area: a, score: parts.length ? Math.round(avg(parts) * 100) / 10 : null, mins: mins, done: done, due: due, why: why.join(' · ') || 'لا بيانات: حدّد هدفاً أو اربط مهاماً بهذا المجال' });
+    });
+    return out;
+  }
+
+  /* ---------- a skill: progress, level and pace computed from logged hours ---------- */
+  var LEVELS = [[0, 'لم يبدأ'], [1, 'مبتدئ'], [15, 'ناشئ'], [40, 'متوسط'], [70, 'متقدم'], [100, 'متمكّن']];
+  function skillInfo(s) {
+    var st = S(), td = U.today(), m = U.skillMinutes(s.id), tg = (s.target || 0) * 60, pct = tg ? m / tg * 100 : null;
+    var lvl = LEVELS[0][1]; if (m > 0) LEVELS.forEach(function (l) { if ((pct == null ? 0 : pct) >= l[0] && l[0] > 0) lvl = l[1]; }); if (m > 0 && lvl === 'لم يبدأ') lvl = 'مبتدئ';
+    var last = ''; st.sessions.forEach(function (x) { if (x.skillId === s.id && x.date > last) last = x.date; });
+    var m28 = U.skillMinutes(s.id, U.addDays(td, -27), td), perWeek = m28 / 4, eta = null;
+    if (tg && m < tg && perWeek > 0) eta = Math.ceil((tg - m) / perWeek);
+    return { min: m, pct: pct, level: lvl, last: last, since: last ? Math.round((U.parse(td) - U.parse(last)) / 864e5) : null, perWeek: perWeek, etaWeeks: eta };
+  }
+
+  OS.ins = { evaluate: evaluate, insights: insights, analyze: analyze, collectTexts: collectTexts, grade: grade, NAMES: NAMES, W: W0, cfg: cfg, norm: norm,
+    dayEval: dayEval, profile: profile, areaScores: areaScores, skillInfo: skillInfo, DAYCOMP: DAYCOMP };
 })();
