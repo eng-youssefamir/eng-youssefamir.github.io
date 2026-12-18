@@ -199,5 +199,5 @@
       pull().then(function (row) { if (!row) return; var rt = (row.data && row.data.updated) || 0, lt = S().updated || 0; if (rt > lt && !document.querySelector('dialog[open]')) { adopt(row.data); lsSet(META, { uid: sess.user.id, pushed: rt }); setState('ok'); } }).catch(function () { /* offline: ignore */ });
     });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 20); }); else setTimeout(start, 20);
+  if (document.readyState === 'complete') setTimeout(start, 20); else document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 20); });
 })();

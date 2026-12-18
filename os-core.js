@@ -556,7 +556,12 @@
   Object.defineProperty(OS, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
 
   /* ---------- boot ---------- */
+  var booted = false;
   function boot() {
+    /* the page scripts are deferred: wait until every one of them has run, even if one is slow to download */
+    if (booted) return;
+    if (!OS.views || !OS.views.today || !OS.ins) { setTimeout(boot, 25); return; }
+    booted = true;
     applyTheme(); paintBrand(); snapshot();
     var nav = $('#nav');
     NAV.forEach(function (n) { nav.append(h('a', { href: '#' + n[0], 'data-v': n[0] }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] }))); });
@@ -586,6 +591,6 @@
     OS.emit('tick');
     if ('serviceWorker' in navigator) { /* intentionally not used: keep the site simple */ }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
-  else setTimeout(boot, 0);
+  if (document.readyState === 'complete') setTimeout(boot, 0);
+  else document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
 })();
