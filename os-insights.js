@@ -57,7 +57,7 @@
 
   /* ---------- scoring ---------- */
   var W0 = { tasks: 25, study: 20, consist: 10, habits: 15, focus: 10, balance: 5, plan: 5, well: 10 };
-  var NAMES = { tasks: 'إنجاز المهام', study: 'وقت الدراسة', consist: 'الانتظام', habits: 'العادات', focus: 'جودة التركيز', balance: 'التوازن بين المجالات', plan: 'دقة التقدير', well: 'الحالة والمزاج' };
+  var NAMES = { tasks: 'إنجاز المهام', study: 'وقت التعلّم', consist: 'الانتظام', habits: 'العادات', focus: 'جودة التركيز', balance: 'التوازن بين المجالات', plan: 'دقة التقدير', well: 'الحالة والمزاج' };
   var W = W0;
   /* user-defined measuring rules (Settings -> معايير التقييم); defaults used when unset */
   function cfg() {
@@ -82,7 +82,7 @@
     sess.forEach(function (x) { sd[x.date] = 1; });
     var studyDays = Object.keys(sd).length, goal = K.weeklyGoal * days / 7;
     if (goal) { c.study = Math.min(100, mins / goal * 100); why.study = U.fmtMin(mins) + ' من هدف ' + U.fmtMin(goal); }
-    if (days >= 3 && (goal || sess.length)) { c.consist = Math.min(100, studyDays / (days * K.studyDays / 7) * 100); why.consist = 'دراسة في ' + studyDays + ' من ' + days + ' أيام'; }
+    if (days >= 3 && (goal || sess.length)) { c.consist = Math.min(100, studyDays / (days * K.studyDays / 7) * 100); why.consist = 'تعلّم في ' + studyDays + ' من ' + days + ' أيام'; }
     /* habits against their own weekly target */
     if (st.habits.length) {
       var rs = st.habits.map(function (h) { var n = 0; for (var k = 0; k < days; k++) if (h.log[U.addDays(from, k)]) n++; var need = Math.max(1, (h.target || 7) / 7 * days); return Math.min(1, n / need); });
@@ -136,17 +136,17 @@
       else if (c.tasks >= 85) add('good', 'أنجزتَ ' + ev.done + ' من ' + ev.due + ' مهمة مجدولة، وهذا التزام قوي بخطتك.');
     }
     if (c.study != null) {
-      if (c.study < 50) add('warn', 'دراستك ' + U.fmtMin(ev.mins) + ' فقط من هدف ' + U.fmtMin(ev.goal) + '. حدّد وقتاً ثابتاً كل يوم، حتى لو 25 دقيقة.');
-      else if (c.study >= 100) add('good', 'بلغتَ هدف الدراسة (' + U.fmtMin(ev.mins) + ').');
+      if (c.study < 50) add('warn', 'تعلّمك ' + U.fmtMin(ev.mins) + ' فقط من هدف ' + U.fmtMin(ev.goal) + '. حدّد وقتاً ثابتاً كل يوم، حتى لو 25 دقيقة.');
+      else if (c.study >= 100) add('good', 'بلغتَ هدف التعلّم (' + U.fmtMin(ev.mins) + ').');
     }
-    if (c.consist != null && ev.days >= 5 && ev.studyDays <= Math.floor(ev.days / 2)) add('warn', 'درستَ في ' + ev.studyDays + ' أيام فقط من ' + ev.days + '. الدراسة اليومية القصيرة أثبت من الجلسات الطويلة المتباعدة.');
+    if (c.consist != null && ev.days >= 5 && ev.studyDays <= Math.floor(ev.days / 2)) add('warn', 'تعلّمتَ في ' + ev.studyDays + ' أيام فقط من ' + ev.days + '. التعلّم اليومية القصيرة أثبت من الجلسات الطويلة المتباعدة.');
     if (ev.sessions.length >= 3) {
       var avgLen = ev.mins / ev.sessions.length;
       if (avgLen < 20) add('tip', 'متوسط جلستك ' + Math.round(avgLen) + ' دقيقة فقط. جرّب جلسات 25 دقيقة مع إغلاق الإشعارات ليتعمّق تركيزك.');
       else if (c.focus >= 80) add('good', 'تركيزك عميق: متوسط جلستك ' + Math.round(avgLen) + ' دقيقة.');
       var hrs = {}; ev.sessions.forEach(function (x) { if (x.at) { var hh = new Date(x.at).getHours(); hrs[hh] = (hrs[hh] || 0) + x.minutes; } });
       var best = Object.keys(hrs).sort(function (a, b) { return hrs[b] - hrs[a]; })[0];
-      if (best != null && ev.sessions.length >= 4 && hrs[best] / ev.mins >= 0.3) add('tip', 'أكثر وقتك إنتاجاً حول الساعة ' + best + ':00 (' + Math.round(hrs[best] / ev.mins * 100) + '% من دراستك). ضع فيها أصعب مهامك.');
+      if (best != null && ev.sessions.length >= 4 && hrs[best] / ev.mins >= 0.3) add('tip', 'أكثر وقتك إنتاجاً حول الساعة ' + best + ':00 (' + Math.round(hrs[best] / ev.mins * 100) + '% من تعلّمك). ضع فيها أصعب مهامك.');
     }
     if (ev.ratios.length >= 2) {
       var r = avg(ev.ratios);
@@ -160,7 +160,7 @@
     /* mood vs study */
     var hi = [], lo = [];
     for (var i = 0; i < ev.days; i++) { var d = U.addDays(ev.from, i), m = st.mood[d]; if (m && m.mood) (m.mood >= 4 ? hi : lo).push(ev.sessions.filter(function (x) { return x.date === d; }).reduce(function (n, x) { return n + x.minutes; }, 0)); }
-    if (hi.length >= 2 && lo.length >= 2 && Math.abs(avg(hi) - avg(lo)) >= 30) add('tip', avg(hi) > avg(lo) ? 'تدرس في الأيام الجيدة المزاج أكثر بنحو ' + U.fmtMin(avg(hi) - avg(lo)) + ' (ارتباط لا يثبت سبباً). اعتنِ بنومك وراحتك.' : 'اللافت أنك تدرس أكثر في الأيام الأقل مزاجاً (بنحو ' + U.fmtMin(avg(lo) - avg(hi)) + '). انتبه ألا تعوّض المزاج بالإرهاق.');
+    if (hi.length >= 2 && lo.length >= 2 && Math.abs(avg(hi) - avg(lo)) >= 30) add('tip', avg(hi) > avg(lo) ? 'تتعلّم في الأيام الجيدة المزاج أكثر بنحو ' + U.fmtMin(avg(hi) - avg(lo)) + ' (ارتباط لا يثبت سبباً). اعتنِ بنومك وراحتك.' : 'اللافت أنك تتعلّم أكثر في الأيام الأقل مزاجاً (بنحو ' + U.fmtMin(avg(lo) - avg(hi)) + '). انتبه ألا تعوّض المزاج بالإرهاق.');
     /* what you wrote */
     var tx = ev.tx;
     if (tx.hits >= 3) {
@@ -176,7 +176,7 @@
       else if (gap <= -15) add('tip', 'أنت أقسى على نفسك من أرقامك (تقييمك ' + self.rating + '/10). أرقامك أفضل مما تظن.');
     }
     if (ev.confidence < 60) {
-      var miss = []; if (c.tasks == null) miss.push('جدولة مهام'); if (c.habits == null) miss.push('عادات'); if (c.well == null) miss.push('تسجيل مزاجك وكتابة ملاحظات'); if (c.study == null) miss.push('ضبط هدف دراسة أسبوعي');
+      var miss = []; if (c.tasks == null) miss.push('جدولة مهام'); if (c.habits == null) miss.push('عادات'); if (c.well == null) miss.push('تسجيل مزاجك وكتابة ملاحظات'); if (c.study == null) miss.push('ضبط هدف تعلّم أسبوعي');
       add('tip', 'التقييم أولي (الثقة ' + ev.confidence + '%).' + (miss.length ? ' سجّل: ' + miss.join('، ') + ' ليصير أدق.' : ' سجّل نشاطك أياماً أكثر.'));
     }
     var order = { warn: 0, tip: 1, good: 2 };
@@ -201,8 +201,8 @@
     if (due) { c.tasks = done / due * 100; why.tasks = 'أنجزت ' + done + ' من ' + due + ' مهام'; }
     var sess = st.sessions.filter(function (x) { return x.date === d; }), mins = sess.reduce(function (n, x) { return n + x.minutes; }, 0);
     var rest = K.restDays.indexOf(U.parse(d).getDay()) >= 0;
-    if (rest) { if (mins) { c.study = 100; why.study = 'يوم راحة وقد درست ' + U.fmtMin(mins); } }
-    else { c.study = Math.min(100, mins / K.dailyGoal * 100); why.study = mins ? 'درست ' + U.fmtMin(mins) + ' من هدف ' + U.fmtMin(K.dailyGoal) : 'لم تسجّل أي دراسة (الهدف ' + U.fmtMin(K.dailyGoal) + ')'; }
+    if (rest) { if (mins) { c.study = 100; why.study = 'يوم راحة وقد تعلّمت ' + U.fmtMin(mins); } }
+    else { c.study = Math.min(100, mins / K.dailyGoal * 100); why.study = mins ? 'تعلّمت ' + U.fmtMin(mins) + ' من هدف ' + U.fmtMin(K.dailyGoal) : 'لم تسجّل أي تعلّم (الهدف ' + U.fmtMin(K.dailyGoal) + ')'; }
     var need = st.habits.reduce(function (n, h) { return n + (h.target || 7) / 7; }, 0), logged = st.habits.filter(function (h) { return h.log && h.log[d]; }).length;
     if (need >= 0.5) { c.habits = Math.min(100, logged / Math.max(1, Math.round(need)) * 100); why.habits = 'سجّلت ' + logged + ' من ' + st.habits.length + ' عادات'; }
     if (sess.length) {
@@ -222,7 +222,7 @@
     gaps.sort(function (a, b) { return b[1] - a[1]; }).forEach(function (g) { if (g[2] < 60) weak.push(g[0]); else if (g[2] >= 85) good.push(g[0]); });
     var weakText = weak.map(function (k) { return why[k]; }), goodText = good.map(function (k) { return why[k]; });
     if (due >= 6 && c.tasks < 50) weakText.push('جدولت ' + due + ' مهام في يوم واحد، وهذا أكبر مما يتسع له وقتك');
-    if (m && m.mood && m.mood <= 2 && c.study != null && c.study < 60) weakText.push('مزاجك المنخفض ربما أثّر على دراستك');
+    if (m && m.mood && m.mood <= 2 && c.study != null && c.study < 60) weakText.push('مزاجك المنخفض ربما أثّر على تعلّمك');
     if (!act) { weakText.unshift('لم تسجّل أي نشاط، فلا يمكن للنظام أن يقيس ما حدث'); }
     var verdict = score == null ? 'لا بيانات' : score >= 75 ? 'يوم قوي' : score >= 55 ? 'يوم جيد' : score >= 35 ? 'يوم ضعيف' : 'يوم متعثر';
     return { d: d, score: score, comp: c, why: why, weakKeys: weak, goodKeys: good, weak: weakText, good: goodText, cause: weak[0] || null, verdict: verdict, active: act, mins: mins, rest: rest };
@@ -259,7 +259,7 @@
       st.sessions.forEach(function (x) { if (x.date >= from && x.date <= td) { var sk = U.byId(st.skills, x.skillId); if (sk && sk.areaId === a.id) mins += x.minutes; } });
       for (var i = 0; i < win; i++) { var d = U.addDays(from, i); U.tasksOn(d).forEach(function (t) { if (t.areaId === a.id) { due++; if (U.isDone(t, d)) done++; } }); }
       st.habits.forEach(function (h) { if (h.areaId === a.id) { hn++; need += Math.max(1, (h.target || 7) / 7 * win); for (var k = 0; k < win; k++) if (h.log && h.log[U.addDays(from, k)]) hits++; } });
-      if (a.goalH > 0) { var tg = a.goalH * 60 * win / 7; parts.push(Math.min(1, mins / tg)); why.push('دراسة ' + U.fmtMin(mins) + ' من ' + U.fmtMin(Math.round(tg))); }
+      if (a.goalH > 0) { var tg = a.goalH * 60 * win / 7; parts.push(Math.min(1, mins / tg)); why.push('تعلّم ' + U.fmtMin(mins) + ' من ' + U.fmtMin(Math.round(tg))); }
       if (a.goalT > 0) { var tt = a.goalT * win / 7; parts.push(Math.min(1, done / tt)); why.push(done + ' مهام من ' + Math.round(tt * 10) / 10); }
       else if (due >= 1) { parts.push(done / due); why.push(done + ' من ' + due + ' مهام مجدولة'); }
       if (hn) { parts.push(Math.min(1, hits / need)); why.push('عادات ' + hits + '/' + Math.round(need)); }

@@ -77,13 +77,10 @@
   /* ---------- state ---------- */
   var AREA_COLORS = ['#5B8DEF', '#E36A8A', '#2DB88A', '#F2A93B', '#8B6CF0', '#38BDF8', '#F0735A', '#84CC16', '#C08A5A', '#7C8CA0'];
   function seed() {
-    var areas = [['الدراسة والبحث', 0], ['المسار المهني', 1], ['العمل الحر', 3], ['الصحة والجسم', 2], ['القراءة والكتابة', 4], ['العلاقات', 6], ['المال', 7], ['الراحة والهدوء', 5]];
+    var areas = [['العمل', 1], ['التعلّم', 0], ['الصحة', 2], ['العلاقات', 6], ['المال', 7], ['الهوايات', 3], ['الراحة', 5], ['التطوير الشخصي', 4]];
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
     return {
-      v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [
-        { id: uid(), name: 'Linux', areaId: 'a1', level: 0, target: 100 },
-        { id: uid(), name: 'Networking', areaId: 'a1', level: 0, target: 60 }
-      ], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
+      v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
       purpose: { mission: '', values: [] },
       quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
       pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
@@ -366,7 +363,7 @@
       pill.textContent = (P.running ? '● ' : '') + clock(left);
       pill.classList.toggle('on', P.running);
     }
-    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : appName() + ' | Youssef Amir';
+    document.title = P.running ? clock(left) + ' · ' + MODE_NAME[P.mode] : appName();
   });
   OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs, plan: planSecs, adjust: pomoAdjust, resync: pomoResync, beep: beep };
 
@@ -395,7 +392,7 @@
   /* ---------- shell + router ---------- */
   var NAV = [
     ['today', 'اليوم', '◉'], ['calendar', 'التقويم', '▦'], ['tasks', 'المهام', '☑'], ['projects', 'المشاريع', '◧'], ['goals', 'الأهداف والمواعيد', '◎'],
-    ['habits', 'العادات', '↻'], ['skills', 'المهارات والدراسة', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
+    ['habits', 'العادات', '↻'], ['skills', 'المهارات والتعلّم', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
     ['analysis', 'التحليل والأداء', '◈'], ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
   var current = 'today', arg = null;
@@ -442,7 +439,7 @@
   /* quick add: one dialog with a type switch */
   function quickAdd(kind) {
     kind = kind || 'task';
-    var types = [['task', 'مهمة'], ['dump', 'فكرة'], ['study', 'وقت دراسة'], ['habit', 'عادة']];
+    var types = [['task', 'مهمة'], ['dump', 'فكرة'], ['study', 'وقت تعلّم'], ['habit', 'عادة']];
     var holder = h('div');
     var tabs = h('div', { class: 'seg' });
     function draw(k) {
@@ -524,7 +521,7 @@
     f.date = h('input', { type: 'date', value: today(), dir: 'ltr' });
     f.h = h('input', { type: 'number', min: 0, max: 24, value: 1, dir: 'ltr' });
     f.m = h('input', { type: 'number', min: 0, max: 59, value: 0, dir: 'ltr' });
-    f.note = h('input', { type: 'text', dir: 'auto', placeholder: 'ماذا درست؟ مثلاً: الصلاحيات في Linux' });
+    f.note = h('input', { type: 'text', dir: 'auto', placeholder: 'ماذا تعلّمت أو أنجزت؟' });
     var box = h('div', null, h('div', { class: 'fgrid' },
       h('label', { class: 'field' }, h('span', { text: 'المهارة' }), f.skill),
       h('label', { class: 'field' }, h('span', { text: 'التاريخ' }), f.date),
@@ -540,7 +537,7 @@
     return box;
   }
   function openStudy(skillId) {
-    var dlg = modal('تسجيل وقت دراسة', studyFields(function () { dlg.close(); }, { skillId: skillId }), [], { noFocus: true });
+    var dlg = modal('تسجيل وقت تعلّم', studyFields(function () { dlg.close(); }, { skillId: skillId }), [], { noFocus: true });
   }
 
   /* exports for views */
