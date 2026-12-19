@@ -59,18 +59,27 @@
     });
     return g;
   }
+  /* activity grid: one column per week, one row per weekday, so every row has the same number of cells; days that have not happened yet stay as faint placeholders */
   function heatmap(map, weeks, unit) {
-    var end = U.today(), start = U.weekStart(U.addDays(end, -(weeks - 1) * 7));
-    var cell = 13, gap = 3, W = weeks * (cell + gap), g = svg('svg', { viewBox: '0 0 ' + W + ' ' + (7 * (cell + gap)), class: 'heat', role: 'img', 'aria-label': 'خريطة النشاط' });
-    var max = 1; Object.keys(map).forEach(function (k) { if (map[k] > max) max = map[k]; });
-    for (var w = 0; w < weeks; w++) for (var d = 0; d < 7; d++) {
-      var ds = U.addDays(start, w * 7 + d); if (ds > end) continue;
-      var v = map[ds] || 0, lvl = v ? Math.min(4, Math.ceil(v / max * 4)) : 0;
-      var r = svg('rect', { x: w * (cell + gap), y: d * (cell + gap), width: cell, height: cell, rx: 3, class: 'hc l' + lvl });
-      r.append(svg('title', null, U.nice(ds) + ': ' + (unit === 'min' ? U.fmtMin(v) : v)));
-      g.append(r);
+    var end = U.today(), start = U.weekStart(U.addDays(end, -(weeks - 1) * 7)), max = 1, cells = [], lbl = [], dn = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    Object.keys(map).forEach(function (k) { if (map[k] > max) max = map[k]; });
+    var grid = h('div', { class: 'hm-grid', style: { gridTemplateColumns: 'repeat(' + weeks + ', 1fr)' } }), months = h('div', { class: 'hm-months', style: { gridTemplateColumns: 'repeat(' + weeks + ', 1fr)' } }), lastM = -1;
+    for (var w = 0; w < weeks; w++) {
+      var ws = U.addDays(start, w * 7), mo = U.parse(ws).getMonth();
+      months.append(h('span', { style: { gridColumn: String(w + 1) }, text: mo !== lastM ? U.parse(ws).toLocaleDateString('ar', { month: 'short' }) : '' })); lastM = mo;
+      for (var d = 0; d < 7; d++) {
+        var ds = U.addDays(start, w * 7 + d), c;
+        if (ds > end) c = h('i', { class: 'hmc fut', style: { gridColumn: String(w + 1), gridRow: String(d + 1) } });
+        else {
+          var v = map[ds] || 0, lvl = v ? Math.min(4, Math.ceil(v / max * 4)) : 0;
+          c = h('i', { class: 'hmc l' + lvl + (ds === end ? ' today' : ''), title: U.nice(ds) + ': ' + (unit === 'min' ? U.fmtMin(v) : v), style: { gridColumn: String(w + 1), gridRow: String(d + 1) } });
+        }
+        grid.append(c);
+      }
     }
-    return g;
+    for (var r = 0; r < 7; r++) lbl.push(h('span', { text: r % 2 === 0 ? dn[U.parse(U.addDays(start, r)).getDay()] : '' }));
+    var legend = h('div', { class: 'hm-legend' }, h('span', { text: 'أقل' }), h('i', { class: 'hmc l0' }), h('i', { class: 'hmc l1' }), h('i', { class: 'hmc l2' }), h('i', { class: 'hmc l3' }), h('i', { class: 'hmc l4' }), h('span', { text: 'أكثر' }));
+    return h('div', { class: 'hm', style: { maxWidth: (weeks * 26 + 64) + 'px' } }, h('div', { class: 'hm-body' }, h('div', { class: 'hm-days' }, lbl), h('div', { class: 'hm-main' }, months, grid)), legend);
   }
   function areaDonutList(counts) {
     var total = 0; Object.keys(counts).forEach(function (k) { total += counts[k]; });
@@ -92,7 +101,7 @@
       for (var d = 0; d < 7; d++) m += mm[U.addDays(st, d)] || 0;
       var lvl = m ? Math.min(4, Math.ceil(m / 300)) : 0;
       box.append(h('button', { class: 'wc ' + (i < T.week ? 'past' : i === T.week ? 'cur' : 'fut') + ' l' + lvl, type: 'button', title: 'أسبوع ' + i + ' · ' + U.nice(st) + (m ? ' · ' + U.fmtMin(m) : ''), 'aria-label': 'أسبوع ' + i,
-        onclick: (function (s) { return function () { OS.go('review/' + s); }; })(st) }, compact ? '' : String(i)));
+        onclick: (function (s) { return function () { OS.go('review/' + s); }; })(st) }, compact ? '' : (i === 1 || i % 4 === 0 || i === T.week ? String(i) : '')));
     }
     return box;
   }

@@ -275,7 +275,7 @@
         }
         case 'add_project': {
           n = clip(a.name, 60); if (!n) return { ok: false, error: 'الاسم فارغ' };
-          it = { id: U.uid(), name: n, desc: clip(a.description, 200), areaId: findArea(a.area), color: '#0E8F86' };
+          it = { id: U.uid(), name: n, desc: clip(a.description, 200), areaId: findArea(a.area), color: '#2F7F79' };
           st.projects.push(it); OS.save(); act('أُضيف مشروع: «' + n + '»'); return { ok: true, id: it.id };
         }
         case 'update_project': {
