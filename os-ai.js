@@ -194,9 +194,74 @@
   function findProject(nm) { var p = findIn(S().projects, nm, 'name'); return p ? p.id : ''; }
   function act(t) { msgs.push({ r: 'act', t: t }); }
   var DEL = { delete_task: ['tasks', 'المهمة', 'title'], delete_event: ['events', 'الحدث', 'title'], delete_goal: ['goals', 'الهدف', 'title'], delete_habit: ['habits', 'العادة', 'name'], delete_project: ['projects', 'المشروع', 'name'], delete_note: ['notes', 'الملاحظة', 'text'], delete_list: ['lists', 'القائمة', 'name'] };
-  function runTool(name, a) {
+  /* ---------- change log with undo (kept in this browser only; never synced, never sent to the model) ---------- */
+  var LOGKEY = 'ya-os-ai-log', LIMIT = 5, SKIP = { pomo: 1, updated: 1, created: 1, v: 1, profile: 1 };
+  function stab(x) { return JSON.stringify(x, function (k, v) { if (v && typeof v === 'object' && !Array.isArray(v)) { var o = {}; Object.keys(v).sort().forEach(function (q) { o[q] = v[q]; }); return o; } return v; }); }
+  function hsh(x) { var t = stab(x) || '', n = 5381, i; for (i = 0; i < t.length; i++) n = ((n << 5) + n + t.charCodeAt(i)) | 0; return n; }
+  function snapState() { var o = {}, st = S(); Object.keys(st).forEach(function (k) { if (!SKIP[k]) o[k] = st[k]; }); return JSON.parse(JSON.stringify(o)); }
+  function asMap(v) {
+    if (Array.isArray(v)) { if (!v.every(function (x) { return x && typeof x === 'object' && typeof x.id === 'string'; })) return null; var m = {}, ord = []; v.forEach(function (x, i) { m[x.id] = x; ord.push(x.id); }); return { m: m, ord: ord, arr: true }; }
+    if (v && typeof v === 'object') return { m: v, ord: Object.keys(v), arr: false };
+    return null;
+  }
+  function diffState(b, a) {
+    var out = {}, keys = {}; Object.keys(b).concat(Object.keys(a)).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var B = asMap(b[k] === undefined ? (Array.isArray(a[k]) ? [] : {}) : b[k]), A = asMap(a[k] === undefined ? (Array.isArray(b[k]) ? [] : {}) : a[k]);
+      if (!B || !A || B.arr !== A.arr) return;
+      var d = { arr: A.arr, add: [], rem: [], chg: [] };
+      A.ord.forEach(function (id) { if (!(id in B.m)) d.add.push({ id: id, h: hsh(A.m[id]) }); else if (stab(B.m[id]) !== stab(A.m[id])) d.chg.push({ id: id, b: B.m[id], h: hsh(A.m[id]) }); });
+      B.ord.forEach(function (id, i) { if (!(id in A.m)) d.rem.push({ id: id, v: B.m[id], i: i }); });
+      if (d.add.length || d.rem.length || d.chg.length) out[k] = d;
+    });
+    return out;
+  }
+  function counts(d) { var n = { add: 0, chg: 0, rem: 0 }; Object.keys(d).forEach(function (k) { n.add += d[k].add.length; n.chg += d[k].chg.length; n.rem += d[k].rem.length; }); return n; }
+  function loadLog() { try { var l = JSON.parse(localStorage.getItem(LOGKEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function storeLog(l) { for (var n = l.length; n >= 0; n--) { try { localStorage.setItem(LOGKEY, JSON.stringify(l.slice(0, n))); return; } catch (e) { /* too big: keep fewer */ } } }
+  function logEnd(before, label) {
+    var d = diffState(before, snapState()), n = counts(d); if (!n.add && !n.chg && !n.rem) return null;
+    var e = { id: U.uid(), at: Date.now(), label: label, n: n, d: d }, l = loadLog(); l.unshift(e); storeLog(l.slice(0, 10)); return e;
+  }
+  function logged(label, fn) { var b = snapState(), r = fn(); var e = logEnd(b, label); if (e) msgs.push({ r: 'undo', id: e.id, t: undoText(e) }); return r; }
+  function undoText(e) { var p = []; if (e.n.add) p.push('أُضيف ' + e.n.add); if (e.n.chg) p.push('عُدّل ' + e.n.chg); if (e.n.rem) p.push('حُذف ' + e.n.rem); return p.join(' · '); }
+  function undoEntry(id) {
+    var l = loadLog(), e = l.filter(function (x) { return x.id === id; })[0]; if (!e) { U.toast('لا يمكن التراجع عن هذا التغيير الآن.'); return false; }
+    var st = S(), done = 0, skipped = 0;
+    Object.keys(e.d).forEach(function (k) {
+      var d = e.d[k], cur = st[k]; if (cur == null) return;
+      function get(id) { return d.arr ? cur.filter(function (x) { return x.id === id; })[0] : cur[id]; }
+      function put(id, v) { if (d.arr) { var i = cur.findIndex(function (x) { return x.id === id; }); if (i >= 0) cur[i] = v; else cur.push(v); } else cur[id] = v; }
+      function del(id) { if (d.arr) { var i = cur.findIndex(function (x) { return x.id === id; }); if (i >= 0) cur.splice(i, 1); } else delete cur[id]; }
+      d.add.forEach(function (x) { var c = get(x.id); if (c === undefined) return; if (hsh(c) === x.h) { del(x.id); done++; } else skipped++; });
+      d.chg.forEach(function (x) { var c = get(x.id); if (c !== undefined && hsh(c) === x.h) { put(x.id, x.b); done++; } else skipped++; });
+      d.rem.forEach(function (x) { if (get(x.id) !== undefined) return; if (d.arr) cur.splice(Math.min(x.i, cur.length), 0, x.v); else cur[x.id] = x.v; done++; });
+    });
+    storeLog(l.filter(function (x) { return x.id !== id; }));
+    OS.save(); U.toast(skipped ? 'تراجعتُ عن ' + done + ' وتركتُ ' + skipped + ' لأنك عدّلتها بعد المساعد.' : 'تم التراجع عن تغييرات المساعد.'); return true;
+  }
+  /* writes that need a click: settings, and anything past LIMIT in one reply */
+  var gate = null;
+  var PENDING = 'بانتظار تأكيد المستخدم بالضغط على زر التنفيذ. لم يُنفَّذ شيء بعد، فلا تقل إنه نُفّذ.';
+
+  function runTool(name, a, force) {
     a = a || {}; var st = S(), it, n, v;
     try {
+      if (!force && !DEL[name]) {
+        if (name === 'update_settings') {
+          msgs.push({ r: 'confirm', t: 'يريد المساعد تغيير المعايير: ' + clip(JSON.stringify(a), 160), go: function () { logged('تغيير المعايير', function () { runTool(name, a, true); }); }, okLabel: 'طبّق', stateDone: 'طُبّق' });
+          return { ok: true, status: PENDING };
+        }
+        if (gate) {
+          gate.count++;
+          if (gate.count > LIMIT) {
+            gate.queue.push({ name: name, args: a });
+            if (!gate.msg) { gate.msg = { r: 'confirm', go: function () { var q = gate.queue; gate = null; logged('عمليات المساعد الإضافية', function () { q.forEach(function (x) { runTool(x.name, x.args, true); }); }); }, okLabel: 'نفّذ الكل', stateDone: 'نُفّذت' }; msgs.push(gate.msg); }
+            gate.msg.t = 'تجاوز المساعد ' + LIMIT + ' عمليات كتابة في رد واحد. بانتظارك لتنفيذ ' + gate.queue.length + ' عملية إضافية.';
+            return { ok: true, status: PENDING };
+          }
+        }
+      }
       if (DEL[name]) {
         var d = DEL[name], item = U.byId(st[d[0]], a.id);
         if (!item) return { ok: false, error: 'لم يُعثر على العنصر بهذا المعرّف' };
@@ -349,6 +414,7 @@
   function ask(text) {
     var c = cfg(), P = c && PROVIDERS[c.provider]; if (!c || !P || busy || !text.trim()) return;
     busy = true; msgs.push({ r: 'u', t: text }); paintChat();
+    gate = { count: 0, queue: [], msg: null }; var before = snapState();
     var turn = { role: 'user', text: text, data: JSON.stringify(context()), latest: true };
     hist.forEach(function (m) { delete m.latest; });
     hist.push(turn);
@@ -368,7 +434,7 @@
         done();
       }).catch(function (e) { msgs.push({ r: 'err', t: errText(e) }); done(); });
     })();
-    function done() { busy = false; slow = false; clearTimeout(slowT); paintChat(); }
+    function done() { busy = false; slow = false; clearTimeout(slowT); var e = logEnd(before, clip(text, 50)); if (e) msgs.push({ r: 'undo', id: e.id, t: undoText(e) }); paintChat(); }
   }
 
   /* ---------- organise a brain dump: one request, JSON back, nothing saved until the person approves ---------- */
@@ -438,7 +504,7 @@
       else if (opts.text) { srcChk.checked = true; body.append(h('label', { class: 'org-chk' }, srcChk, h('span', { text: 'امسح النص من الخانة بعد الاعتماد' }))); }
       body.append(h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { dlg.close(); } }, 'إلغاء'), h('button', { class: 'btn primary', type: 'button', onclick: apply }, 'اعتمد')));
       function apply() {
-        var st = S(), cnt = { task: 0, goal: 0, habit: 0, event: 0, note: 0 }, td = U.today();
+        var __b = snapState(), st = S(), cnt = { task: 0, goal: 0, habit: 0, event: 0, note: 0 }, td = U.today();
         rows.forEach(function (x) {
           var ty = x.sel.value, ti = x.ti.value.trim(), it = x.it, dt = vdate(x.dt.value), tmv = vtime(x.tm.value); if (ty === 'drop' || !ti) return;
           if (ty === 'event' && !dt) ty = 'note';
@@ -451,7 +517,7 @@
         });
         if (sumChk.checked && r.summary) st.notes.unshift({ id: U.uid(), kind: 'note', title: 'ملخص التفريغ · ' + U.nice(td), text: r.summary, at: Date.now() });
         if (hasSrc && srcChk.checked) st.notes = st.notes.filter(function (n) { return opts.ids.indexOf(n.id) < 0; });
-        OS.save(); dlg.close();
+        OS.save(); dlg.close(); logEnd(__b, 'تنظيم التفريغ');
         var parts = [['task', 'مهمة'], ['goal', 'هدف'], ['habit', 'عادة'], ['event', 'حدث'], ['note', 'ملاحظة']].filter(function (p) { return cnt[p[0]]; }).map(function (p) { return cnt[p[0]] + ' ' + p[1]; });
         U.toast(parts.length ? 'أُضيف: ' + parts.join('، ') + '.' : 'لم يُضف شيء.');
         if (opts.text && srcChk.checked && opts.onDone) opts.onDone(true);
@@ -484,10 +550,22 @@
     if (m.r === 'a') return h('div', { class: 'ai-m a' }, mdNode(m.t));
     if (m.r === 'err') return h('div', { class: 'ai-m err' }, h('p', { text: m.t }));
     if (m.r === 'act') return h('div', { class: 'ai-act' }, h('i', { text: '✓' }), h('span', { text: m.t, dir: 'auto' }));
+    if (m.r === 'undo') {
+      var row = h('div', { class: 'ai-act' }, h('i', { text: '↶' }), h('span', { text: 'تغييرات هذا الطلب: ' + m.t }));
+      if (m.state) row.append(h('small', { class: 'muted', text: 'تم التراجع' }));
+      else row.append(h('button', { class: 'btn', type: 'button', onclick: function () { if (undoEntry(m.id)) { m.state = 'done'; paintChat(); OS.render(); } } }, 'تراجع'));
+      return row;
+    }
+    if (m.r === 'confirm' && m.go) {
+      var gb = h('div', { class: 'ai-act warn' }, h('span', { text: m.t, dir: 'auto' }));
+      if (m.state) { gb.append(h('small', { class: 'muted', text: m.state === 'done' ? m.stateDone : 'أُلغي' })); return gb; }
+      gb.append(h('button', { class: 'btn primary', type: 'button', onclick: function () { m.state = 'done'; m.go(); paintChat(); OS.render(); } }, m.okLabel || 'نفّذ'), h('button', { class: 'btn', type: 'button', onclick: function () { m.state = 'no'; if (gate && gate.msg === m) gate = null; paintChat(); } }, 'ألغِ'));
+      return gb;
+    }
     if (m.r === 'confirm') {
       var box = h('div', { class: 'ai-act warn' }, h('span', { text: m.t, dir: 'auto' }));
       if (m.state) { box.append(h('small', { class: 'muted', text: m.state === 'done' ? 'تم الحذف' : 'أُلغي' })); return box; }
-      box.append(h('button', { class: 'btn danger', type: 'button', onclick: function () { applyDelete(m.del); m.state = 'done'; paintChat(); OS.render(); } }, 'احذف'), h('button', { class: 'btn', type: 'button', onclick: function () { m.state = 'no'; paintChat(); } }, 'إلغاء'));
+      box.append(h('button', { class: 'btn danger', type: 'button', onclick: function () { logged('حذف «' + m.del.label + '»', function () { applyDelete(m.del); }); m.state = 'done'; paintChat(); OS.render(); } }, 'احذف'), h('button', { class: 'btn', type: 'button', onclick: function () { m.state = 'no'; paintChat(); } }, 'إلغاء'));
       return box;
     }
     return h('div');
@@ -499,6 +577,18 @@
     msgs.forEach(function (m) { chatEl.append(bubble(m)); });
     if (busy) { chatEl.append(h('div', { class: 'ai-m a typing' }, h('span'), h('span'), h('span'))); if (slow) chatEl.append(h('p', { class: 'muted fine ctr', text: 'ما زال يعمل… الخدمة أبطأ من المعتاد، وسنعيد المحاولة تلقائياً إن تعذّر الرد.' })); }
     chatEl.scrollTop = chatEl.scrollHeight;
+    paintLog();
+  }
+  var logEl = null;
+  function paintLog() {
+    if (!logEl || !logEl.isConnected) return;
+    logEl.textContent = ''; var l = loadLog();
+    logEl.append(h('div', { class: 'card-h' }, h('h2', { text: 'آخر تغييرات المساعد' })));
+    if (!l.length) { logEl.append(h('p', { class: 'muted fine', text: 'لا تغييرات بعد. كل ما يضيفه المساعد أو يعدّله أو يحذفه يظهر هنا ويمكنك التراجع عنه. السجل في هذا المتصفح فقط.' })); return; }
+    l.forEach(function (e) {
+      logEl.append(h('div', { class: 'ai-logrow' }, h('div', null, h('b', { text: e.label, dir: 'auto' }), h('small', { class: 'muted', text: ' · ' + undoText(e) + ' · ' + new Date(e.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' }) })),
+        h('button', { class: 'btn', type: 'button', onclick: function () { if (undoEntry(e.id)) { paintLog(); OS.render(); } } }, 'تراجع')));
+    });
   }
   var selProv = 'gemini';
   function setup(root) {
@@ -536,6 +626,7 @@
     var shareChk = h('input', { type: 'checkbox', id: 'ai-share' }); shareChk.checked = c.share !== false;
     shareChk.addEventListener('change', function () { c.share = shareChk.checked; setCfg(c); U.toast(c.share ? 'يرى المساعد عناوين مهامك وملاحظاتك.' : 'يرى المساعد الأرقام فقط.'); });
     root.append(h('section', { class: 'card ai-card' }, chatEl, chips, h('label', { class: 'ai-share', for: 'ai-share' }, shareChk, h('span', { class: 'muted', text: 'اسمح للمساعد برؤية عناوين مهامي وملاحظاتي (يلزم ليعدّلها). مزاجي ويومياتي لا تُرسل أبداً.' })), h('div', { class: 'ai-in' }, inp, h('button', { class: 'btn primary', type: 'button', onclick: send }, 'إرسال'))));
+    logEl = h('section', { class: 'card ai-log' }); root.append(logEl); paintLog();
     root.append(h('details', { class: 'selfrate' }, h('summary', { text: 'إدارة المفتاح' }), h('div', { class: 'vact' },
       h('span', { class: 'muted', text: PROVIDERS[c.provider].label + ' · النموذج: ' + c.model }),
       h('button', { class: 'btn', type: 'button', onclick: function () { PROVIDERS[c.provider].models(c.key).then(function (m) { if (m) { c.model = m; setCfg(c); U.toast('النموذج: ' + m); OS.render(); } }).catch(function (e) { U.toast(errText(e)); }); } }, 'إعادة اختيار النموذج'),

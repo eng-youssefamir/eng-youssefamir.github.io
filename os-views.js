@@ -1248,13 +1248,15 @@
   var MAP = { t: ['today', 'اليوم'], c: ['calendar', 'التقويم'], k: ['tasks', 'المهام'], p: ['projects', 'المشاريع'], h: ['habits', 'العادات'], s: ['skills', 'المهارات والتعلّم'], m: ['pomodoro', 'بومودورو'], w: ['wheel', 'عجلة الحياة'], a: ['analysis', 'التحليل والأداء'], r: ['review', 'المراجعة الأسبوعية'], i: ['stats', 'الإحصاءات'], o: ['settings', 'الإعدادات'] };
   var armed = 0;
   document.addEventListener('keydown', function (e) {
-    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '') || document.querySelector('dialog[open]')) return;
-    var k = e.key.toLowerCase();
-    if (armed && Date.now() - armed < 1500 && MAP[k]) { armed = 0; e.preventDefault(); OS.go(MAP[k][0]); return; }
+    var t = e.target;
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable)) || document.querySelector('dialog[open]')) return;
+    /* by physical key (e.code) so it works on the Arabic layout too */
+    var m = /^Key([A-Z])$/.exec(e.code || ''), k = m ? m[1].toLowerCase() : '';
+    if (armed && Date.now() - armed < 1500 && k && MAP[k]) { armed = 0; e.preventDefault(); OS.go(MAP[k][0]); return; }
     armed = k === 'g' ? Date.now() : 0;
-    if (e.key === '?') {
+    if (e.code === 'Slash' && e.shiftKey || e.key === '?' || e.key === '\u061F') {
       e.preventDefault();
-      var l = h('div', { class: 'keys' }, h('p', { class: 'muted', text: 'اضغط g ثم حرفاً للانتقال:' }));
+      var l = h('div', { class: 'keys' }, h('p', { class: 'muted', text: 'اضغط g ثم حرفاً للانتقال. المفاتيح بحسب موضعها على لوحة المفاتيح فتعمل مع التخطيط العربي أيضاً:' }));
       Object.keys(MAP).forEach(function (x) { l.append(h('div', { class: 'krow' }, h('kbd', { text: 'g ' + x }), h('span', { text: MAP[x][1] }))); });
       l.append(h('div', { class: 'krow' }, h('kbd', { text: 'n' }), h('span', { text: 'مهمة جديدة' })), h('div', { class: 'krow' }, h('kbd', { text: '/' }), h('span', { text: 'بحث' })), h('div', { class: 'krow' }, h('kbd', { text: 'Ctrl K' }), h('span', { text: 'إضافة سريعة' })));
       U.modal('اختصارات لوحة المفاتيح', l, []);

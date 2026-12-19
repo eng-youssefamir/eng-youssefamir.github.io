@@ -83,7 +83,7 @@
       v: SCHEMA_V, areas: ar, projects: [], tasks: [], habits: [], skills: [], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
       purpose: { mission: '', values: [] }, profile: { name: '', avatar: '' },
       quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
-      pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
+      pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0, lost: 0, endedAt: 0 },
       settings: { name: 'نَسَق', work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
         columns: [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']] },
       created: Date.now()
@@ -253,18 +253,153 @@
   }
 
   var S = OS.S = load();
-  var saveTimer = null;
+  var saveTimer = null, lastRaw = '', dirty = false;
+  try { lastRaw = localStorage.getItem(KEY) || ''; } catch (e) { lastRaw = ''; }
+
+  /* ---------- several tabs: three-way merge by id, so an older tab never overwrites a newer one ---------- */
+  function stable(x) { return canon(x); }
+  function hasIds(a) { return a.length > 0 && a.every(function (x) { return isObj(x) && typeof x.id === 'string'; }); }
+  function mergeCol(base, loc, rem) {
+    base = Array.isArray(base) ? base : []; loc = Array.isArray(loc) ? loc : []; rem = Array.isArray(rem) ? rem : [];
+    if (hasIds(loc) || hasIds(rem) || hasIds(base)) {
+      var bm = {}, lm = {}, rm = {};
+      base.forEach(function (x) { if (x && x.id) bm[x.id] = stable(x); });
+      loc.forEach(function (x) { if (x && x.id) lm[x.id] = x; });
+      rem.forEach(function (x) { if (x && x.id) rm[x.id] = x; });
+      var out = [];
+      rem.forEach(function (x) {
+        if (!x || !x.id) { out.push(x); return; }
+        var l = lm[x.id];
+        if (!l) { if (bm[x.id] !== undefined && bm[x.id] === stable(x)) return; out.push(x); return; }   /* deleted here: drop it unless the other tab changed it */
+        out.push(bm[x.id] === undefined || stable(l) !== bm[x.id] ? l : x);                              /* changed here: ours wins; else theirs */
+      });
+      loc.forEach(function (x) { if (x && x.id && rm[x.id] === undefined && bm[x.id] === undefined) out.push(x); });   /* added here */
+      return out;
+    }
+    var seen = {}, res = [], bs = base.map(stable), ls = loc.map(stable);
+    rem.forEach(function (x) { var k = stable(x); if (bs.indexOf(k) >= 0 && ls.indexOf(k) < 0) return; if (!seen[k]) { seen[k] = 1; res.push(x); } });
+    loc.forEach(function (x) { var k = stable(x); if (!seen[k]) { seen[k] = 1; res.push(x); } });
+    return res;
+  }
+  function mergeDict(base, loc, rem) {
+    base = isObj(base) ? base : {}; loc = isObj(loc) ? loc : {}; rem = isObj(rem) ? rem : {};
+    var out = {}, keys = {}; [base, loc, rem].forEach(function (o) { Object.keys(o).forEach(function (k) { keys[k] = 1; }); });
+    Object.keys(keys).forEach(function (k) {
+      var lc = stable(loc[k]) !== stable(base[k]);
+      var v = lc ? loc[k] : rem[k];
+      if (v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  function merge3(base, loc, rem) {
+    var out = JSON.parse(JSON.stringify(rem));
+    Object.keys(loc).forEach(function (k) {
+      if (k === 'updated' || k === 'v' || k === 'created') return;
+      var b = base ? base[k] : undefined, l = loc[k], r = rem[k];
+      if (stable(l) === stable(r)) return;
+      if (k === 'pomo') { if (stable(l) !== stable(b)) out[k] = l; return; }
+      if (Array.isArray(l) || Array.isArray(r)) out[k] = mergeCol(b, l, r);
+      else if (isObj(l)) out[k] = mergeDict(b, l, r);
+      else if (stable(l) !== stable(b)) out[k] = l;
+    });
+    return out;
+  }
+  function readStored() { var raw = null; try { raw = localStorage.getItem(KEY); } catch (e) { return null; } if (!raw || raw === lastRaw) return null; try { var d = validateAndMigrate(JSON.parse(raw)); return d ? { raw: raw, data: d } : null; } catch (e) { return null; } }
+  var baseSnap = null;   /* the data as of lastRaw */
+  function setBase() { try { baseSnap = lastRaw ? validateAndMigrate(JSON.parse(lastRaw)) : null; } catch (e) { baseSnap = null; } }
+  setBase();
+  /* returns true if another tab's newer data was folded in */
+  function foldRemote() {
+    var st = readStored(); if (!st) return false;
+    var dirtyNow = dirty;
+    var nd = dirtyNow ? validateAndMigrate(merge3(baseSnap, JSON.parse(JSON.stringify(S)), st.data)) : st.data;
+    if (!nd) return false;
+    var wasRunning = P.running;
+    OS.S = S = nd; P = S.pomo; lastRaw = st.raw; setBase();
+    return true;
+  }
+  function writeNow() {
+    try {
+      var rem = readStored();
+      if (rem) { foldRemote(); }
+      S.updated = Math.max(Date.now(), (rem ? rem.data.updated || 0 : 0) + 1);
+      var txt = JSON.stringify(S);
+      localStorage.setItem(KEY, txt); lastRaw = txt; setBase(); dirty = false; memoryOnly = false; return rem;
+    } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); return false; }
+  }
   function save() {
+    dirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       if (locked) { if (!lockWarned) { lockWarned = true; toast('لم يُحفظ أي تعديل: بياناتك السابقة تالفة ولم أكتب فوقها. اختر حلاً من نافذة الاستعادة أو من الإعدادات.'); } return; }
-      S.updated = Date.now();
-      try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; OS.emit('saved'); } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); } snapshot();
+      var merged = writeNow(); OS.emit('saved'); snapshot();
+      if (merged) softRender();
     }, 60);
   }
-  function saveNow() { if (locked) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { memoryOnly = true; } }
-  window.addEventListener('beforeunload', saveNow);
-  window.addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) { try { var nd = validateAndMigrate(JSON.parse(e.newValue)); if (nd) { OS.S = S = nd; P = S.pomo; render(); } } catch (x) { /* ignore */ } } });
+  /* writes at once (leaving the page, finishing a timer, replacing data). Only writes if something changed. */
+  function saveNow(force) {
+    if (locked) return;
+    clearTimeout(saveTimer);
+    if (!force && !dirty) { try { if (JSON.stringify(S) === lastRaw) return; } catch (e) { return; } }
+    if (force) { try { var t = JSON.stringify(S); S.updated = Math.max(Date.now(), S.updated || 0, (readStored() || { data: {} }).data.updated + 1 || 0); t = JSON.stringify(S); localStorage.setItem(KEY, t); lastRaw = t; setBase(); dirty = false; } catch (e) { memoryOnly = true; } return; }
+    writeNow();
+  }
+  window.addEventListener('beforeunload', function () { saveNow(); });
+  window.addEventListener('pagehide', function () { saveNow(); tabBye(); writeHb(); });
+
+  /* ---------- rendering that never interrupts typing ---------- */
+  var softPending = false;
+  function editing() {
+    if (document.querySelector('dialog[open]')) return true;
+    var a = document.activeElement, v = document.getElementById('view');
+    return !!(a && a !== document.body && v && v.contains(a) && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable));
+  }
+  function softRender() {
+    if (editing()) { softPending = true; return false; }
+    softPending = false; render(); return true;
+  }
+  OS.softRender = softRender; OS.editing = editing;
+  function flushSoft() { if (softPending) softRender(); }
+  document.addEventListener('focusout', function () { setTimeout(flushSoft, 250); });
+  /* when another tab saved */
+  window.addEventListener('storage', function (e) {
+    if (e.key !== KEY || !e.newValue) return;
+    if (foldRemote()) { if (dirty) save(); softRender(); }
+  });
+  /* a tab that was frozen or in the background: look at storage again when it wakes */
+  function wake() { if (foldRemote()) { if (dirty) save(); softRender(); } catchUp(); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); else { saveNow(); writeHb(); } });
+  window.addEventListener('focus', wake);
+  window.addEventListener('pageshow', wake);
+
+  /* ---------- tab election: one tab (the visible one, else the oldest) completes the timer ---------- */
+  var TAB = Math.random().toString(36).slice(2, 10), BORN = Date.now(), peers = {}, bc = null, TABK = 'ya-os-tab-';
+  try { if (window.BroadcastChannel) { bc = new BroadcastChannel('ya-os-tabs'); bc.onmessage = function (m) { var d = m.data; if (!d || !d.id || d.id === TAB) return; if (d.bye) delete peers[d.id]; else peers[d.id] = { born: d.born, vis: d.vis, seen: Date.now() }; }; } } catch (e) { bc = null; }
+  function tabBeat() {
+    var msg = { id: TAB, born: BORN, vis: !document.hidden };
+    if (bc) { try { bc.postMessage(msg); } catch (e) { /* ignore */ } }
+    else { try { localStorage.setItem(TABK + TAB, JSON.stringify({ born: BORN, vis: msg.vis, seen: Date.now() })); } catch (e) { /* ignore */ } }
+  }
+  function tabBye() { if (bc) { try { bc.postMessage({ id: TAB, bye: 1 }); } catch (e) { /* ignore */ } } else { try { localStorage.removeItem(TABK + TAB); } catch (e) { /* ignore */ } } }
+  function livePeers() {
+    var now = Date.now(), list = [{ id: TAB, born: BORN, vis: !document.hidden }];
+    if (bc) Object.keys(peers).forEach(function (id) { if (now - peers[id].seen < 12000) list.push({ id: id, born: peers[id].born, vis: peers[id].vis }); });
+    else { try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(TABK) === 0 && k !== TABK + TAB) { var v = JSON.parse(localStorage.getItem(k)); if (v && now - v.seen < 12000) list.push({ id: k.slice(TABK.length), born: v.born, vis: v.vis }); else if (v) localStorage.removeItem(k); } } } catch (e) { /* ignore */ } }
+    return list;
+  }
+  function isLeader() {
+    var l = livePeers().sort(function (a, b) { return (b.vis - a.vis) || (a.born - b.born) || (a.id < b.id ? -1 : 1); });
+    return l[0].id === TAB;
+  }
+  OS.tabs = { id: TAB, isLeader: isLeader, peers: function () { return livePeers().length; } };
+  tabBeat(); setInterval(tabBeat, 3000);
+
+  /* ---------- liveness mark: used to tell a sleeping device or a closed page from real work time ---------- */
+  var HB = 'ya-os-hb', GAP = 180000, hbWrote = 0, ownLast = 0;
+  function readHb() { try { return +localStorage.getItem(HB) || 0; } catch (e) { return 0; } }
+  function writeHb(t) { try { localStorage.setItem(HB, String(t || Date.now())); hbWrote = Date.now(); } catch (e) { /* ignore */ } }
+  ownLast = readHb() || Date.now();   /* if the page was closed, the last mark from before it closed is where the gap starts */
+  var lastDay = '';
 
   /* ---------- automatic daily snapshots (kept in this browser, last 7 days) ---------- */
   var SNAP = 'ya-os-snap-';
@@ -423,8 +558,8 @@
   function askNotify() { if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* ignore */ } } }
   function pomoStart() {
     if (!P.running) {
-      if (P.mode === 'free') P.startAt = Date.now(); else P.endsAt = Date.now() + P.left * 1000;
-      P.running = true; askNotify();
+      if (P.mode === 'free') P.startAt = Date.now(); else { P.endsAt = Date.now() + P.left * 1000; if (P.left >= planSecs()) P.lost = 0; }
+      P.endedAt = 0; P.running = true; askNotify(); writeHb();
     }
     save(); OS.emit('pomo');
   }
@@ -433,7 +568,7 @@
     if (P.mode === 'free') P.acc = freeElapsed(); else P.left = pomoLeft();
     P.running = false; save(); OS.emit('pomo');
   }
-  function pomoSet(mode) { P.mode = mode; P.running = false; P.acc = 0; P.left = modeSecs(mode); P.plan = P.left; save(); OS.emit('pomo'); }
+  function pomoSet(mode) { P.mode = mode; P.running = false; P.acc = 0; P.lost = 0; P.endedAt = 0; P.left = modeSecs(mode); P.plan = P.left; save(); OS.emit('pomo'); }
   /* change this session only: +/- seconds */
   function pomoAdjust(sec) {
     if (P.mode === 'free') return;
@@ -443,10 +578,10 @@
   }
   /* apply a changed duration setting to an idle timer */
   function pomoResync() { if (!P.running && P.mode !== 'free' && P.left === P.plan) { P.left = P.plan = modeSecs(P.mode); } else if (!P.running && P.mode !== 'free') { P.left = P.plan = modeSecs(P.mode); } save(); OS.emit('pomo'); }
-  function logSession(min, src) {
+  function logSession(min, src, atMs) {
     if (min < 1) return;
-    var m = Math.round(min), t = P.taskId ? byId(S.tasks, P.taskId) : null;
-    S.sessions.push({ id: uid(), date: today(), skillId: P.skillId || '', taskId: P.taskId || '', minutes: m, note: P.label || (t ? t.title : ''), src: src || 'pomodoro', at: Date.now() });
+    var m = Math.round(min), t = P.taskId ? byId(S.tasks, P.taskId) : null, when = atMs || Date.now();
+    S.sessions.push({ id: uid(), date: ymd(new Date(when)), skillId: P.skillId || '', taskId: P.taskId || '', minutes: m, note: P.label || (t ? t.title : ''), src: src || 'pomodoro', at: when });
     if (t) t.spent = (t.spent || 0) + m;
   }
   function pomoFinishEarly() {
@@ -456,7 +591,7 @@
       logSession(el, 'timer'); toast('سُجّل ' + fmtMin(el) + '.'); pomoSet('free'); OS.emit('data'); return;
     }
     if (P.mode !== 'work') { pomoSet('work'); return; }
-    var elapsed = (planSecs() - pomoLeft()) / 60;
+    var elapsed = (planSecs() - pomoLeft() - (P.lost || 0)) / 60;
     if (elapsed < 1) { toast('لم يمضِ دقيقة بعد.'); return; }
     logSession(elapsed, 'pomodoro');
     toast('سُجّل ' + fmtMin(elapsed) + '.');
@@ -476,21 +611,50 @@
       });
     } catch (e) { /* ignore */ }
   }
+  function due() { return P.running && P.mode !== 'free' && pomoLeft() <= 0; }
+  /* what happened while the page was asleep, closed or frozen: that time is not work time */
+  function applyGap(last, now) {
+    if (!P.running) return;
+    if (P.mode === 'free') { P.startAt += (now - last); save(); return; }
+    var until = Math.min(now, P.endsAt);
+    if (until > last) P.lost = (P.lost || 0) + (until - last) / 1000;
+    if (P.endsAt <= now) P.endedAt = last;
+    save();
+  }
+  function guard() {
+    var now = Date.now(), last = Math.max(ownLast, readHb());
+    if (now - last > GAP) applyGap(last, now);
+    ownLast = now;
+    if (now - hbWrote > 4000 || now - last > GAP) writeHb(now);
+    var d = today();
+    if (lastDay && d !== lastDay) { lastDay = d; paintYear.last = 0; snapshot(); softRender(); OS.emit('daychange'); }
+    lastDay = d;
+  }
+  function catchUp() { guard(); if (due()) pomoComplete(); }
   function pomoComplete() {
-    var was = P.mode, mins = Math.round(planSecs() / 60);
-    if (was === 'work') { logSession(planSecs() / 60, 'pomodoro'); P.cycle++; }
-    beep();
-    var msg = was === 'work' ? 'انتهت جلسة التركيز. سُجّلت ' + mins + ' دقيقة.' : 'انتهت الاستراحة. جاهز للجلسة التالية؟';
+    /* another tab may already have finished this timer */
+    if (foldRemote()) { if (!due()) { softRender(); return; } }
+    var key = 'ya-os-done', token = P.endsAt + ':' + P.cycle + ':' + P.mode;
+    try { if (localStorage.getItem(key) === token) return; localStorage.setItem(key, token); } catch (e) { /* ignore */ }
+    var was = P.mode, now = Date.now(), endAt = P.endedAt && P.endedAt < P.endsAt ? P.endedAt : Math.min(now, P.endsAt);
+    var stale = now - P.endsAt > 120000, lost = P.lost || 0;
+    var worked = Math.max(0, planSecs() - lost) / 60, mins = Math.round(worked);
+    if (was === 'work') { logSession(worked, 'pomodoro', endAt); P.cycle++; }
+    var msg;
+    if (was === 'work') msg = mins >= 1 ? (stale || lost > 60 ? 'انتهت جلسة التركيز أثناء غيابك. سُجّلت ' + mins + ' دقيقة فعلية في ' + ymd(new Date(endAt)) + '.' : 'انتهت جلسة التركيز. سُجّلت ' + mins + ' دقيقة.') : 'انتهت جلسة التركيز ولم يُسجَّل شيء لأن الصفحة كانت مغلقة أو الجهاز نائماً معظم المدة.';
+    else msg = 'انتهت الاستراحة. جاهز للجلسة التالية؟';
+    if (!stale) { beep(); try { if (window.Notification && Notification.permission === 'granted') new Notification(appName(), { body: msg }); } catch (e) { /* ignore */ } }
     toast(msg);
-    try { if (window.Notification && Notification.permission === 'granted') new Notification(appName(), { body: msg }); } catch (e) { /* ignore */ }
     var every = Math.max(1, S.settings.longEvery || 4);
     var next = was === 'work' ? (P.cycle % every === 0 ? 'long' : 'short') : 'work';
-    P.mode = next; P.left = modeSecs(next); P.plan = P.left; P.running = false;
-    if (next === 'work' ? S.settings.autoFocus : S.settings.autoBreak) { P.endsAt = Date.now() + P.left * 1000; P.running = true; }
-    save(); OS.emit('pomo'); OS.emit('data');
+    P.mode = next; P.left = modeSecs(next); P.plan = P.left; P.running = false; P.lost = 0; P.endedAt = 0;
+    if (!stale && (next === 'work' ? S.settings.autoFocus : S.settings.autoBreak)) { P.endsAt = Date.now() + P.left * 1000; P.running = true; }
+    save(); saveNow(); OS.emit('pomo'); OS.emit('data');
   }
   setInterval(function () {
-    if (P.running && P.mode !== 'free' && pomoLeft() <= 0) pomoComplete();
+    guard();
+    if (due() && (isLeader() || Date.now() - P.endsAt > 4000)) pomoComplete();
+    else if (!P.running && softPending) flushSoft();
     OS.emit('tick');
   }, 500);
   function clock(sec) { return sec >= 3600 ? Math.floor(sec / 3600) + ':' + p2(Math.floor(sec % 3600 / 60)) + ':' + p2(sec % 60) : p2(Math.floor(sec / 60)) + ':' + p2(sec % 60); }
@@ -716,7 +880,7 @@
     reset: function (d) {
       d = validateAndMigrate(d) || seed();
       if (hasUserData(S)) { try { localStorage.setItem(PRE_KEY, JSON.stringify(S)); } catch (e) { /* storage full: the replacement still goes ahead */ } }
-      locked = false; lockWarned = false; OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow();
+      locked = false; lockWarned = false; OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow(true);
     }
   };
   Object.defineProperty(OS.u, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
@@ -729,7 +893,7 @@
     if (booted) return;
     if (!OS.views || !OS.views.today || !OS.views.assistant || !OS.ins) { setTimeout(boot, 25); return; }
     booted = true;
-    applyTheme(); paintBrand(); snapshot();
+    applyTheme(); paintBrand(); snapshot(); lastDay = today(); writeHb();
     var nav = $('#nav');
     NAV.forEach(function (n) { nav.append(h('a', { href: '#' + n[0], 'data-v': n[0] }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] }))); });
     $('#add').addEventListener('click', function () { quickAdd(); });
@@ -747,10 +911,13 @@
     $('#q').addEventListener('input', function (e) { search(e.target.value); });
     document.addEventListener('click', function (e) { if (!e.target.closest('.search-wrap')) $('#results').hidden = true; });
     document.addEventListener('keydown', function (e) {
-      var typing = /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''));
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); quickAdd(); }
-      else if (!typing && e.key === '/') { e.preventDefault(); $('#q').focus(); }
-      else if (!typing && e.key.toLowerCase() === 'n' && !document.querySelector('dialog[open]')) { e.preventDefault(); quickAdd(); }
+      if (e.isComposing || e.defaultPrevented) return;
+      var t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable);
+      var mod = e.ctrlKey || e.metaKey;
+      if (mod && e.code === 'KeyK') { e.preventDefault(); quickAdd(); return; }
+      if (typing || mod || e.altKey) return;
+      if (e.code === 'Slash' && !e.shiftKey) { e.preventDefault(); $('#q').focus(); }
+      else if (e.code === 'KeyN' && !document.querySelector('dialog[open]')) { e.preventDefault(); quickAdd(); }
     });
     window.addEventListener('hashchange', route);
     if (memoryOnly) toast('المتصفح يمنع التخزين المحلي. ستضيع البيانات عند الإغلاق، فصدّر نسخة احتياطية.');

@@ -468,3 +468,8 @@ body::before { animation-duration: 40s; } body::after { animation-duration: 52s;
 
 .imp-tbl { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: .9rem; } .imp-tbl th, .imp-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; } .imp-tbl th { color: var(--muted); font-weight: 600; font-size: .8rem; }
 .dlg .btn.danger, .btn.danger { background: var(--bad); color: #fff; border-color: transparent; }
+
+/* phase 2: assistant change log */
+.ai-logrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line,rgba(0,0,0,.08))}
+.ai-logrow:first-of-type{border-top:0}
+.ai-logrow small{display:inline}

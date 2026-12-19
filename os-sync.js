@@ -50,48 +50,116 @@
     var m = map[state] || map.idle; chip.textContent = m[0]; chip.title = m[1]; chip.className = 'pill sync s-' + state;
   }
   function setState(s) { state = s; paint(); OS.emit('syncstate'); }
+  /* The server numbers every save (rev, bumped by a trigger) so conflicts are settled by the server, not by device clocks.
+     If supabase-phase2.sql has not been run yet, everything below falls back to the old timestamp comparison (legacy = true). */
+  var legacy = false;
+  function hash(str) { var x = 5381, i; str = str || ''; for (i = 0; i < str.length; i++) x = ((x << 5) + x + str.charCodeAt(i)) | 0; return String(x >>> 0) + ':' + str.length; }
+  function noCol(e) { return e && e.status === 400 && /rev|avatar_h|column|schema cache/i.test(e.message || ''); }
   function pull() {
-    return token().then(function (t) { return api('/rest/v1/os_data?select=data,updated_at&user_id=eq.' + sess.user.id, { token: t }); }).then(function (rows) { return rows && rows[0] ? rows[0] : null; });
+    return token().then(function (t) {
+      var base = '/rest/v1/os_data?user_id=eq.' + sess.user.id + '&select=';
+      return (legacy ? api(base + 'data,updated_at', { token: t }) : api(base + 'data,updated_at,rev,avatar_h', { token: t }).catch(function (e) { if (noCol(e)) { legacy = true; return api(base + 'data,updated_at', { token: t }); } throw e; }))
+        .then(function (rows) { return rows && rows[0] ? rows[0] : null; });
+    });
+  }
+  /* the photo is stored in its own column and fetched only when its hash changed */
+  function getAvatar(row) {
+    if (legacy || !row || !row.avatar_h) return Promise.resolve(row && row.data && row.data.profile ? row.data.profile.avatar || '' : '');
+    var mine = (S().profile && S().profile.avatar) || '';
+    if (hash(mine) === row.avatar_h) return Promise.resolve(mine);
+    return token().then(function (t) { return api('/rest/v1/os_data?user_id=eq.' + sess.user.id + '&select=avatar', { token: t }); }).then(function (r) { return (r && r[0] && r[0].avatar) || ''; }).catch(function () { return mine; });
+  }
+  function payload() {
+    var d = JSON.parse(JSON.stringify(S()));
+    var av = (d.profile && d.profile.avatar) || '';
+    if (d.profile) d.profile.avatar = '';
+    delete d.pomo;                                   /* the running timer belongs to this device */
+    var cmp = JSON.parse(JSON.stringify(d)); delete cmp.updated;
+    return { data: d, avatar: av, ah: av ? hash(av) : '', ph: hash(JSON.stringify(cmp)) };
   }
   function push() {
     if (!sess || paused) return Promise.resolve();
     if (pushing) { dirty = true; return Promise.resolve(); }
     pushing = true; dirty = false; setState('sync');
-    var s = S(); if (!s.updated) s.updated = Date.now(); var stamp = s.updated;
+    var s = S(); if (!s.updated) s.updated = Date.now(); var stamp = s.updated, pl = payload(), meta = lsGet(META) || {};
+    var known = meta.uid === sess.user.id ? meta : {};
+    if (!legacy && known.rev && known.ph === pl.ph && known.ah === pl.ah) {   /* nothing the server stores has changed */
+      pushing = false; lsSet(META, { uid: sess.user.id, rev: known.rev, upd: stamp, ah: known.ah, ph: known.ph }); setState('ok'); return Promise.resolve();
+    }
     return token().then(function (t) {
-      return api('/rest/v1/os_data?on_conflict=user_id', { method: 'POST', token: t, prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: sess.user.id, data: s, updated_at: new Date(stamp).toISOString() } });
-    }).then(function () { lsSet(META, { uid: sess.user.id, pushed: stamp }); pushing = false; if (dirty) { schedule(); } else setState('ok'); })
-      .catch(function (e) { pushing = false; lastErr = say(e); setState(/failed to fetch|networkerror|load failed/i.test(e.message || '') ? 'off' : 'off'); });
+      if (legacy) {
+        var full = JSON.parse(JSON.stringify(s));
+        return api('/rest/v1/os_data?on_conflict=user_id', { method: 'POST', token: t, prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: sess.user.id, data: full, updated_at: new Date(stamp).toISOString() } }).then(function () { return { ok: true }; });
+      }
+      var body = { data: pl.data, avatar_h: pl.ah }; if (pl.ah !== known.ah) body.avatar = pl.avatar;
+      if (known.rev) return api('/rest/v1/os_data?user_id=eq.' + sess.user.id + '&rev=eq.' + known.rev + '&select=rev', { method: 'PATCH', token: t, prefer: 'return=representation', body: body }).then(function (r) { return r && r[0] ? { ok: true, rev: r[0].rev } : { conflict: true }; });
+      body.user_id = sess.user.id; if (!('avatar' in body)) body.avatar = pl.avatar;
+      return api('/rest/v1/os_data?on_conflict=user_id&select=rev', { method: 'POST', token: t, prefer: 'resolution=ignore-duplicates,return=representation', body: body }).then(function (r) { return r && r[0] ? { ok: true, rev: r[0].rev } : { conflict: true }; });
+    }).then(function (r) {
+      pushing = false;
+      if (r.conflict) { dirty = false; return reconcile(); }       /* someone saved in between: settle it from the server's numbers */
+      lsSet(META, legacy ? { uid: sess.user.id, pushed: stamp } : { uid: sess.user.id, rev: r.rev, upd: stamp, ah: pl.ah, ph: pl.ph });
+      if (dirty) schedule(); else setState('ok');
+    }).catch(function (e) { pushing = false; if (noCol(e) && !legacy) { legacy = true; return push(); } lastErr = say(e); setState('off'); });
   }
   function schedule() { if (!sess || paused) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2000); }
   OS.on('saved', schedule);
   window.addEventListener('online', function () { if (sess && state === 'off') push(); });
 
-  function adopt(remote) {
+  function refresh() { if (OS.softRender) OS.softRender(); else OS.render(); }
+  function markSynced(row) {
+    var s = S();
+    lsSet(META, legacy ? { uid: sess.user.id, pushed: (row.data && row.data.updated) || 0 } : { uid: sess.user.id, rev: row.rev, upd: s.updated || 0, ah: row.avatar_h || '', ph: payload().ph });
+  }
+  function adopt(row) {
     try { localStorage.setItem('ya-os-prerestore', JSON.stringify(S())); } catch (e) { /* ignore */ }
-    var d = U.migrate(remote); if (!d) { U.toast('بيانات الحساب غير صالحة، فلم أستبدل شيئاً هنا.'); return; }
-    d.pomo = S().pomo; U.reset(d); OS.render();
+    return getAvatar(row).then(function (av) {
+      var d = U.migrate(row.data); if (!d) { U.toast('بيانات الحساب غير صالحة، فلم أستبدل شيئاً هنا.'); return false; }
+      d.profile = d.profile || {}; d.profile.avatar = av || ''; d.pomo = S().pomo; U.reset(d); markSynced(row); refresh(); return true;
+    });
+  }
+  /* what to do given the account's row and what this device last synced */
+  function decide(row) {
+    var meta = lsGet(META) || {}, bound = meta.uid === sess.user.id, s = S(), remote = row.data || {};
+    if (legacy) {
+      var rt = remote.updated || Date.parse(row.updated_at) || 0, lt = s.updated || 0;
+      if (!hasData() && !bound) return 'adopt';
+      if (bound) return rt > lt ? 'adopt' : (lt > rt ? 'push' : 'ok');
+      return 'conflict';
+    }
+    if (!bound || !meta.rev) return hasData() ? 'conflict' : 'adopt';
+    var localChanged = (s.updated || 0) > (meta.upd || 0);
+    if (row.rev === meta.rev) return localChanged ? 'push' : 'ok';
+    return localChanged ? 'conflict' : 'adopt';
+  }
+  function conflictBox(row) {
+    paused = true; setState('wait');
+    var remote = row.data || {}, s = S();
+    var box = h('div', null, h('p', { text: 'هذا الجهاز وحسابك كلاهما فيه تعديلات. كيف نتعامل معها؟' }),
+      h('p', { class: 'muted', text: 'الدمج يجمع الاثنين ولا يحذف شيئاً. وفي كل الحالات نحفظ نسخة من بيانات الجهاز في «نسخ الأمان».' }));
+    U.modal('اختر بياناتك', box, [
+      { label: 'ادمج الاثنين (' + (remote.tasks ? remote.tasks.length : 0) + ' مهمة في الحساب)', cls: 'primary', fn: function () {
+        getAvatar(row).then(function (av) {
+          try { localStorage.setItem('ya-os-prerestore', JSON.stringify(s)); } catch (e) { /* ignore */ }
+          var inc = U.migrate(remote) || remote, m = U.mergeData(s, inc), d = m.data; d.pomo = s.pomo;
+          d.profile = d.profile || {}; if (!d.profile.avatar) d.profile.avatar = av || '';
+          U.reset(d); lsSet(META, legacy ? { uid: sess.user.id, pushed: 0 } : { uid: sess.user.id, rev: row.rev, upd: 0, ah: row.avatar_h || '', ph: '' });
+          paused = false; refresh(); U.toast('دُمجت البيانات.'); push();
+        });
+      } },
+      { label: 'بيانات حسابي', fn: function () { paused = false; adopt(row).then(function () { setState('ok'); }); } },
+      { label: 'بيانات هذا الجهاز (تستبدل الحساب)', fn: function () { s.updated = Date.now(); lsSet(META, legacy ? { uid: sess.user.id, pushed: 0 } : { uid: sess.user.id, rev: row.rev, upd: 0, ah: row.avatar_h || '', ph: '' }); paused = false; push(); } }]);
   }
   function reconcile() {
     if (!sess) return Promise.resolve();
     setState('sync');
     return pull().then(function (row) {
-      var meta = lsGet(META) || {}, bound = meta.uid === sess.user.id, s = S();
-      if (!row) { paused = false; s.updated = s.updated || Date.now(); return push(); }
-      var remote = row.data || {}, rt = remote.updated || Date.parse(row.updated_at) || 0, lt = s.updated || 0;
-      if (!hasData() && !bound) { adopt(remote); lsSet(META, { uid: sess.user.id, pushed: rt }); return setState('ok'); }
-      if (bound) {
-        if (rt > lt) { adopt(remote); lsSet(META, { uid: sess.user.id, pushed: rt }); return setState('ok'); }
-        if (lt > rt) { paused = false; return push(); }
-        return setState('ok');
-      }
-      /* first login on a device that already has its own data, and the account has data too */
-      paused = true; setState('wait');
-      var box = h('div', null, h('p', { text: 'هذا الجهاز يحتوي بيانات، وحسابك يحتوي بيانات أخرى. أيهما تعتمد؟' }), h('p', { class: 'muted', text: 'نحتفظ بنسخة من بيانات الجهاز في «النسخ التلقائية» تحسباً، فلن تضيع.' }));
-      var dlg = U.modal('اختر بياناتك', box, [
-        { label: 'بيانات حسابي (' + (remote.tasks ? remote.tasks.length : 0) + ' مهام)', cls: 'primary', fn: function () { adopt(remote); lsSet(META, { uid: sess.user.id, pushed: rt }); paused = false; setState('ok'); } },
-        { label: 'بيانات هذا الجهاز (تستبدل الحساب)', fn: function () { s.updated = Date.now(); paused = false; push(); } }]);
-      return null;
+      if (!row) { paused = false; lsSet(META, null); S().updated = S().updated || Date.now(); return push(); }
+      var what = decide(row);
+      if (what === 'adopt') return adopt(row).then(function () { setState('ok'); });
+      if (what === 'push') { paused = false; return push(); }
+      if (what === 'conflict') { conflictBox(row); return null; }
+      setState('ok'); return null;
     }).catch(function (e) { lastErr = say(e); setState('off'); });
   }
 
@@ -168,6 +236,7 @@
         h('button', { class: 'btn', type: 'button', onclick: function () { newPassword(); } }, 'تغيير كلمة المرور'),
         h('button', { class: 'btn', type: 'button', onclick: signOut }, 'تسجيل الخروج'),
         h('button', { class: 'btn danger', type: 'button', onclick: delAccount }, 'حذف حسابي')));
+    if (legacy) c.append(h('p', { class: 'muted fine', text: 'المزامنة تعمل بالطريقة القديمة (مقارنة التوقيت). لتفعيل ترقيم الخادم شغّل ملف supabase-phase2.sql مرة واحدة في Supabase.' }));
     return c;
   }
   function signOut() {
@@ -183,7 +252,7 @@
     });
   }
 
-  OS.sync = { card: card, signIn: function () { showAuth('in'); }, push: push, user: function () { return sess && sess.user; } };
+  OS.sync = { legacy: function () { return legacy; }, card: card, signIn: function () { showAuth('in'); }, push: push, user: function () { return sess && sess.user; } };
 
   /* ---------- start ---------- */
   function start() {
@@ -195,8 +264,8 @@
       else if (!lsGet(GUEST)) showAuth('in');
     });
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState !== 'visible' || !sess || paused || pushing || state === 'wait') return;
-      pull().then(function (row) { if (!row) return; var rt = (row.data && row.data.updated) || 0, lt = S().updated || 0; if (rt > lt && !document.querySelector('dialog[open]')) { adopt(row.data); lsSet(META, { uid: sess.user.id, pushed: rt }); setState('ok'); } }).catch(function () { /* offline: ignore */ });
+      if (document.visibilityState !== 'visible' || !sess || paused || pushing || state === 'wait' || document.querySelector('dialog[open]') || (OS.editing && OS.editing())) return;
+      reconcile();
     });
   }
   if (document.readyState === 'complete') setTimeout(start, 20); else document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 20); });
