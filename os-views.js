@@ -1,4 +1,4 @@
-/* os-views.js: every page of Madar (نَسَق), the private life dashboard */
+/* os-views.js: every page of دفتري, the private life dashboard */
 (function () {
   'use strict';
   var OS = window.OS, U = OS.u, h = U.h, svg = U.svg, V = OS.views;
@@ -1054,7 +1054,7 @@
       return h('label', { class: 'field' }, h('span', { text: label + (unit ? ' (' + unit + ')' : '') }), i);
     }
     var nm = h('input', { type: 'text', value: st.name || '', dir: 'auto', maxlength: 24, 'aria-label': 'اسم المنظومة' });
-    nm.addEventListener('change', function () { st.name = nm.value.trim() || 'نَسَق'; nm.value = st.name; save(); OS.paintBrand(); document.title = st.name; });
+    nm.addEventListener('change', function () { st.name = nm.value.trim() || 'دفتري'; nm.value = st.name; save(); OS.paintBrand(); document.title = st.name; });
     root.append(card('الاسم', h('div', { class: 'fgrid' }, h('label', { class: 'field' }, h('span', { text: 'اسم منظومتك' }), nm), h('p', { class: 'muted', text: 'يظهر في الشريط الجانبي وعنوان التبويب والتنبيهات. غيّره متى شئت.' }))));
     root.append(profileCard());
     if (OS.sync) root.append(OS.sync.card());

@@ -1,9 +1,10 @@
 /* sw.js — Service Worker for دفتري (os.html) only.
+   Registered with scope /os.html, so it never controls the public site's pages at all.
    It handles ONLY these files of this site: os.html, os.css, os-*.js, manifest.json, the app icons (icon-*.png, maskable-*.png, apple-touch-icon.png).
    Everything else (data.js, posts/*, admin.html, the public pages, Supabase, AI providers, fonts) is never touched:
    the worker does not call respondWith for it, so the browser fetches it normally and you always see your latest live edits.
    To force every device to update: change CACHE_NAME below (and redeploy). */
-const CACHE_NAME = 'daftari-v1';
+const CACHE_NAME = 'daftari-v2';
 const OWN = /^\/(os\.html|os\.css|os-[a-z0-9-]+\.js|manifest\.json|(?:icon|maskable)-\d+\.png|apple-touch-icon\.png)$/;
 const PAGE = '/os.html';
 

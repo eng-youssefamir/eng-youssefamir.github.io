@@ -193,7 +193,7 @@
     } }) : null;
     var guest = h('button', { class: 'btn', type: 'button', text: 'تجربة بدون حساب', onclick: function () { lsSet(GUEST, 1); hideAuth(); } });
     wrap = h('div', { class: 'authwrap', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'الدخول' },
-      h('div', { class: 'authbox' }, h('span', { class: 'logo', 'aria-hidden': 'true' }), h('h1', { text: OS.u.appName ? OS.u.appName() : 'نَسَق' }), h('p', { class: 'muted', text: mode === 'up' ? 'أنشئ حساباً لتحفظ بياناتك وتفتحها من أي جهاز.' : 'سجّل الدخول لتجد بياناتك على أي جهاز.' }), form, msg, h('div', { class: 'arow3' }, swap, forgot), h('div', { class: 'adiv', text: 'أو' }), guest,
+      h('div', { class: 'authbox' }, h('span', { class: 'logo', 'aria-hidden': 'true' }), h('h1', { text: OS.u.appName ? OS.u.appName() : 'دفتري' }), h('p', { class: 'muted', text: mode === 'up' ? 'أنشئ حساباً لتحفظ بياناتك وتفتحها من أي جهاز.' : 'سجّل الدخول لتجد بياناتك على أي جهاز.' }), form, msg, h('div', { class: 'arow3' }, swap, forgot), h('div', { class: 'adiv', text: 'أو' }), guest,
         h('p', { class: 'muted fine', text: 'بدون حساب تبقى بياناتك في هذا المتصفح فقط، وتضيع إن مسحته. كل مستخدم يرى بياناته وحده.' })));
     document.body.append(wrap); email.focus();
   }

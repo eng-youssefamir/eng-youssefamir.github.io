@@ -1,4 +1,4 @@
-/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private Madar (نَسَق) page */
+/* os-core.js: state, helpers, UI primitives, pomodoro engine, shell + router for the private دفتري page */
 (function () {
   'use strict';
   var OS = window.OS = { views: {}, listeners: {} };
@@ -84,7 +84,7 @@
       purpose: { mission: '', values: [] }, profile: { name: '', avatar: '' },
       quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
       pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0, lost: 0, endedAt: 0 },
-      settings: { name: 'نَسَق', work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
+      settings: { name: 'دفتري', work: 25, short: 5, long: 15, longEvery: 4, autoBreak: false, autoFocus: false, sound: true, vol: 70, dailyGoal: 120, weeklyGoal: 600, weekStart: 6, accent: '', lastBackup: 0,
         columns: [['todo', 'للتنفيذ'], ['doing', 'قيد العمل'], ['done', 'منجز']] },
       created: Date.now()
     };
@@ -570,7 +570,7 @@
 
   /* ---------- pomodoro engine ---------- */
   var P = S.pomo;
-  function appName() { return (S.settings.name || 'نَسَق'); }
+  function appName() { return (S.settings.name || 'دفتري'); }
   OS.appName = appName;
   function paintBrand() { var b = $('.brand b'); if (b) b.textContent = appName(); }
   OS.paintBrand = paintBrand;
@@ -745,13 +745,30 @@
     ['habits', 'العادات', '↻'], ['skills', 'المهارات والتعلّم', '✎'], ['pomodoro', 'بومودورو', '◔'], ['wheel', 'عجلة الحياة', '✺'],
     ['analysis', 'التحليل والأداء', '◈'], ['assistant', 'المساعد', '✧'], ['review', 'المراجعة الأسبوعية', '✔'], ['month', 'المراجعة الشهرية', '❖'], ['notes', 'تفريغ الدماغ والملاحظات', '✦'], ['lists', 'القوائم', '☰'], ['stats', 'الإحصاءات', '▤'], ['settings', 'الإعدادات', '⚙']
   ];
+  /* sidebar groups: today on top, settings at the bottom, the rest folded into four groups */
+  var GROUPS = [
+    { id: 'plan', t: 'التخطيط', v: ['calendar', 'tasks', 'projects', 'goals'] },
+    { id: 'grow', t: 'العادات والتعلّم', v: ['habits', 'skills', 'pomodoro'] },
+    { id: 'mind', t: 'الدفتر والمساعد', v: ['notes', 'lists', 'assistant'] },
+    { id: 'rev', t: 'المراجعة والأداء', v: ['analysis', 'wheel', 'stats', 'review', 'month'] }
+  ];
+  var GKEY = 'ya-os-navg';
+  function gstate() { try { return JSON.parse(localStorage.getItem(GKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function setNav(open) {
+    var s = $('#side'), m = $('#menu'), sc = $('#scrim');
+    if (!s) return;
+    s.classList.toggle('open', !!open); document.body.classList.toggle('navopen', !!open);
+    if (m) m.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (sc) sc.hidden = !open;
+  }
+  function navLink(id) { var n = NAV.filter(function (x) { return x[0] === id; })[0]; return h('a', { href: '#' + id, 'data-v': id }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] })); }
   var current = 'today', arg = null;
   function route() {
     var hs = (location.hash || '#today').slice(1).split('/');
     current = OS.views[hs[0]] ? hs[0] : 'today';
     arg = hs[1] || null;
     render();
-    $('#side').classList.remove('open');
+    setNav(false);
   }
   function showRecovery() {
     var snaps = snapList(), kept = false; try { kept = !!localStorage.getItem(CORRUPT_KEY); } catch (e) { /* ignore */ }
@@ -770,7 +787,8 @@
     var sy = window.scrollY;
     view.textContent = '';
     try { OS.views[current](view, arg); } catch (e) { view.append(h('p', { class: 'empty', text: 'حدث خطأ في عرض هذه الصفحة: ' + e.message })); }
-    $('#nav').querySelectorAll('a').forEach(function (a) { a.classList.toggle('on', a.dataset.v === current); });
+    $('#side').querySelectorAll('a[data-v]').forEach(function (a) { a.classList.toggle('on', a.dataset.v === current); });
+    var onl = $('#nav a.on'), og = onl && onl.closest('details'); if (og) og.open = true;
     var meta = NAV.filter(function (n) { return n[0] === current; })[0];
     $('#crumb').textContent = meta ? meta[1] : '';
     window.scrollTo(0, sy);
@@ -939,9 +957,11 @@
   }
   function registerSW() {
     if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
+    /* an earlier version registered this worker for the whole site: remove that, so it can never touch the public pages */
+    try { navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { try { if (new URL(r.scope).pathname === '/') r.unregister(); } catch (e) { /* ignore */ } }); }); } catch (e) { /* ignore */ }
     var hadCtl = !!navigator.serviceWorker.controller, reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () { if (!hadCtl || reloading) { hadCtl = true; return; } reloading = true; location.reload(); });
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/os.html' }).then(function (reg) {
       OS.swReg = reg;
       if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
       reg.addEventListener('updatefound', function () { var w = reg.installing; if (w) w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(); }); });
@@ -964,14 +984,30 @@
     booted = true;
     applyTheme(); paintBrand(); snapshot(); lastDay = today(); writeHb();
     var nav = $('#nav');
-    NAV.forEach(function (n) { nav.append(h('a', { href: '#' + n[0], 'data-v': n[0] }, h('i', { text: n[2], 'aria-hidden': 'true' }), h('span', { text: n[1] }))); });
+    if (/^نَ?سَ?ق$/.test(S.settings.name || '')) { S.settings.name = 'دفتري'; save(); paintBrand(); }   /* the old default name */
+    var gs = gstate();
+    nav.append(navLink('today'));
+    GROUPS.forEach(function (g) {
+      var d = h('details', { class: 'ngrp', 'data-g': g.id }, h('summary', { text: g.t }), h('div', { class: 'ngrp-b' }));
+      g.v.forEach(function (id) { d.lastChild.append(navLink(id)); });
+      if (gs[g.id]) d.open = true;
+      d.addEventListener('toggle', function () { var st = gstate(); st[g.id] = d.open; try { localStorage.setItem(GKEY, JSON.stringify(st)); } catch (e) { /* ignore */ } });
+      nav.append(d);
+    });
+    document.body.append(h('div', { id: 'scrim', class: 'scrim', hidden: true, onclick: function () { setNav(false); } }));
+    $('#side').addEventListener('click', function (e) { if (e.target.closest('a[href^="#"]')) setNav(false); });   /* also when it is the page you are already on */
+    var cur = $('#nav a[data-v="' + current + '"]'), cg = cur && cur.closest('details'); if (cg) cg.open = true;
     $('#add').addEventListener('click', function () { quickAdd(); });
     $('#fab').addEventListener('click', function () { quickAdd(); });
-    $('#menu').addEventListener('click', function () { $('#side').classList.toggle('open'); });
+    $('#menu').addEventListener('click', function () { setNav(!$('#side').classList.contains('open')); });
     $('#pomo-pill').addEventListener('click', function () { OS.go('pomodoro'); });
     $('#yearchip').addEventListener('click', function () { OS.go('today'); });
     OS.focusMode = function (on) { document.body.classList.toggle('focus', on); };
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.body.classList.contains('focus')) OS.focusMode(false); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if ($('#side').classList.contains('open') && !document.querySelector('dialog[open]')) { setNav(false); var m = $('#menu'); if (m) m.focus(); return; }
+      if (document.body.classList.contains('focus')) OS.focusMode(false);
+    });
     $('#theme').addEventListener('click', function () {
       var t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch (e) { /* ignore */ }
