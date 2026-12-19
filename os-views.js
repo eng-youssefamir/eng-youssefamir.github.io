@@ -1184,17 +1184,22 @@
     var snaps = U.snapList(), sb = h('div', { class: 'slog' });
     if (!snaps.length) sb.append(h('p', { class: 'muted', text: 'ستُنشأ أول نسخة تلقائية عندما تتوفر بيانات.' }));
     snaps.forEach(function (sn) { sb.append(h('div', { class: 'logrow snap' }, h('span', { class: 'ld', text: U.nice(sn.date) }), h('span', { class: 'lm', text: sn.kb + ' KB' }), h('span'), h('span'), h('button', { class: 'mini', type: 'button', onclick: function () { U.confirmBox('استعادة نسخة ' + U.nice(sn.date) + '؟ تُحفظ حالتك الحالية احتياطاً قبل الاستعادة.', function () { if (U.snapRestore(sn.key)) location.reload(); }); } }, 'استعادة'))); });
-    root.append(card('نسخ تلقائية (آخر 7 أيام)', h('div', null, h('p', { class: 'muted', text: 'تُحفظ نسخة كل يوم داخل المتصفح نفسه، فتستطيع الرجوع إن حذفتَ شيئاً بالخطأ. هذه ليست بديلاً عن التصدير إلى ملف.' }), sb)));
+    root.append(card('نسخ تلقائية (آخر 3 أيام)', h('div', null, h('p', { class: 'muted', text: 'تُحفظ نسخة كل يوم داخل المتصفح نفسه، فتستطيع الرجوع إن حذفتَ شيئاً بالخطأ. هذه ليست بديلاً عن التصدير إلى ملف.' }), sb)));
     (function () {
-      var pre = U.safety.pre(), cor = U.safety.corrupt(); if (!pre && !cor) return;
-      var box = h('div');
+      var pre = U.safety.pre(), cor = U.safety.corrupt(), box = h('div');
+      var inf = U.storageInfo(), pct = Math.min(100, inf.total / inf.limit * 100), kb = function (n) { return Math.round(n / 1024) + ' KB'; };
+      box.append(h('p', { class: 'muted', text: 'مساحة التخزين المستخدمة في هذا المتصفح (تقريبية): ' + kb(inf.total) + ' من نحو 5 MB.' }),
+        h('div', { class: 'bar', role: 'img', 'aria-label': 'نسبة التخزين المستخدم ' + pct.toFixed(0) + '%' }, h('i', { style: { width: Math.max(2, pct).toFixed(1) + '%' } })),
+        h('p', { class: 'muted fine', text: 'بياناتك ' + kb(inf.data) + ' · لقطات يومية ' + kb(inf.snaps) + ' · نسخ أمان ' + kb(inf.safety) + ' · أخرى ' + kb(inf.other) + '. ' + (inf.persisted === true ? 'التخزين محميّ من الحذف التلقائي.' : inf.persisted === false ? 'المتصفح لم يضمن حماية التخزين من الحذف التلقائي عند ضيق المساحة، فاحتفظ بنسخة احتياطية.' : '') }));
+      if (inf.full || pct > 70) box.append(h('p', { class: 'amsg bad', text: inf.full ? 'التخزين ممتلئ ولا تُحفظ تعديلاتك. صدّر نسخة ثم نظّف.' : 'اقتربت من حد التخزين. صدّر نسخة احتياطية ونظّف اللقطات.' }));
+      if (inf.snaps) box.append(h('div', { class: 'row' }, btn('احذف اللقطات اليومية (' + kb(inf.snaps) + ')', function () { U.confirmBox('تُحذف اللقطات اليومية فقط، وتبقى بياناتك كما هي. متابعة؟', function () { U.snapClear(); rerender(); }); })));
       if (pre) box.append(h('div', { class: 'row' }, h('span', { text: 'نسخة ما قبل آخر استبدال: ' + pre.tasks.length + ' مهمة، ' + pre.sessions.length + ' جلسة، ' + pre.habits.length + ' عادة.' }),
         btn('استعادتها', function () { U.confirmBox('تحل هذه النسخة محل بياناتك الحالية (وتُحفظ الحالية كنسخة أمان). متابعة؟', function () { U.reset(pre); location.reload(); }); }),
         btn('حذفها', function () { U.safety.clear('pre'); rerender(); })));
       if (cor) box.append(h('div', { class: 'row' }, h('span', { text: 'نص أصلي لبيانات كانت تالفة أو أُصلحت عند التحميل (' + Math.round(cor.length / 1024) + ' KB).' }),
         btn('تنزيله', function () { U.download('life-os-corrupt-' + U.today() + '.txt', cor, 'text/plain'); }),
         btn('حذفه', function () { U.confirmBox('حذف هذا النص الأصلي نهائياً؟', function () { U.safety.clear('corrupt'); rerender(); }); })));
-      root.append(card('نسخ الأمان', box));
+      root.append(card('نسخ الأمان والتخزين', box));
     })();
     root.append(card('المجالات', h('div', null, h('p', { class: 'muted', text: 'المجالات تربط المهام والمهارات والعجلة معاً.' }), btn('إدارة المجالات', manageAreas))));
     root.append(card('اختصارات', h('ul', { class: 'keys' }, h('li', null, h('kbd', { text: 'N' }), ' أو ', h('kbd', { text: 'Ctrl+K' }), ' إضافة سريعة'), h('li', null, h('kbd', { text: '/' }), ' بحث'), h('li', null, h('kbd', { text: 'Enter' }), ' حفظ أي حقل إضافة سريع'))));

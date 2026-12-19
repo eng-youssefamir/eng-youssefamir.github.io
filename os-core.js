@@ -318,21 +318,32 @@
     OS.S = S = nd; P = S.pomo; lastRaw = st.raw; setBase();
     return true;
   }
+  /* a full browser store is handled in order: drop old daily snapshots and retry; only if that is not enough, warn once */
+  var storageFull = false, fullWarned = false;
+  function setItemSafe(key, txt) {
+    try { localStorage.setItem(key, txt); storageFull = false; fullWarned = false; return true; } catch (e) { /* maybe full */ }
+    var ks = snapKeys().reverse();   /* oldest first */
+    while (ks.length) {
+      try { localStorage.removeItem(ks.shift()); localStorage.setItem(key, txt); storageFull = false; fullWarned = false; return true; } catch (e) { /* keep freeing */ }
+    }
+    storageFull = true;
+    if (!fullWarned) { fullWarned = true; toast('امتلأ تخزين المتصفح فلم يُحفظ آخر تعديل. صدّر نسخة من الإعدادات ← النسخ الاحتياطي، ثم احذف ما لا تحتاجه.'); }
+    return false;
+  }
   function writeNow() {
-    try {
-      var rem = readStored();
-      if (rem) { foldRemote(); }
-      S.updated = Math.max(Date.now(), (rem ? rem.data.updated || 0 : 0) + 1);
-      var txt = JSON.stringify(S);
-      localStorage.setItem(KEY, txt); lastRaw = txt; setBase(); dirty = false; memoryOnly = false; return rem;
-    } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); return false; }
+    var rem = readStored();
+    if (rem) { foldRemote(); }
+    S.updated = Math.max(Date.now(), (rem ? rem.data.updated || 0 : 0) + 1);
+    var txt = JSON.stringify(S);
+    if (!setItemSafe(KEY, txt)) { memoryOnly = true; return false; }
+    lastRaw = txt; setBase(); dirty = false; memoryOnly = false; return rem;
   }
   function save() {
     dirty = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       if (locked) { if (!lockWarned) { lockWarned = true; toast('لم يُحفظ أي تعديل: بياناتك السابقة تالفة ولم أكتب فوقها. اختر حلاً من نافذة الاستعادة أو من الإعدادات.'); } return; }
-      var merged = writeNow(); OS.emit('saved'); snapshot();
+      var merged = writeNow(); if (merged !== false) { OS.emit('saved'); snapshot(); }
       if (merged) softRender();
     }, 60);
   }
@@ -341,7 +352,7 @@
     if (locked) return;
     clearTimeout(saveTimer);
     if (!force && !dirty) { try { if (JSON.stringify(S) === lastRaw) return; } catch (e) { return; } }
-    if (force) { try { var t = JSON.stringify(S); S.updated = Math.max(Date.now(), S.updated || 0, (readStored() || { data: {} }).data.updated + 1 || 0); t = JSON.stringify(S); localStorage.setItem(KEY, t); lastRaw = t; setBase(); dirty = false; } catch (e) { memoryOnly = true; } return; }
+    if (force) { S.updated = Math.max(Date.now(), S.updated || 0, (readStored() || { data: {} }).data.updated + 1 || 0); var t = JSON.stringify(S); if (setItemSafe(KEY, t)) { lastRaw = t; setBase(); dirty = false; } else memoryOnly = true; return; }
     writeNow();
   }
   window.addEventListener('beforeunload', function () { saveNow(); });
@@ -401,24 +412,40 @@
   ownLast = readHb() || Date.now();   /* if the page was closed, the last mark from before it closed is where the gap starts */
   var lastDay = '';
 
-  /* ---------- automatic daily snapshots (kept in this browser, last 7 days) ---------- */
-  var SNAP = 'ya-os-snap-';
+  /* ---------- automatic daily snapshots (kept in this browser, last 3 days, without the profile photo) ---------- */
+  var SNAP = 'ya-os-snap-', SNAP_KEEP = 3;
   function snapKeys() { var k = []; try { for (var i = 0; i < localStorage.length; i++) { var n = localStorage.key(i); if (n && /^ya-os-snap-\d{4}-\d{2}-\d{2}$/.test(n)) k.push(n); } } catch (e) { /* ignore */ } return k.sort().reverse(); }
+  function trimSnaps() { try { snapKeys().slice(SNAP_KEEP).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ } }
   function snapshot() {
     if (locked) return;
     try {
       var key = SNAP + today();
+      trimSnaps();
       if (localStorage.getItem(key)) return;
-      var json = JSON.stringify(S);
+      var av = S.profile && S.profile.avatar; if (av) S.profile.avatar = '';
+      var json; try { json = JSON.stringify(S); } finally { if (av) S.profile.avatar = av; }
       if (json.length > 2.5e6 || (!S.tasks.length && !S.sessions.length && !S.notes.length)) return;
-      localStorage.setItem(key, json);
-      snapKeys().slice(7).forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.setItem(key, json);   /* if the store is full, skip: never fight the real data for space */
+      trimSnaps();
     } catch (e) { /* storage full: skip silently */ }
+  }
+  function snapClear() { try { snapKeys().forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ } }
+  /* rough picture of what this browser store holds (UTF-16 characters, close to the usual ~5 MB limit) */
+  var persistState = null;
+  function storageInfo() {
+    var o = { data: 0, snaps: 0, safety: 0, other: 0, total: 0, limit: 5 * 1024 * 1024, persisted: persistState, full: storageFull };
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i), n = (k || '').length + (localStorage.getItem(k) || '').length;
+      if (k === KEY) o.data += n; else if (/^ya-os-snap-/.test(k)) o.snaps += n; else if (k === PRE_KEY || k === CORRUPT_KEY) o.safety += n; else o.other += n; o.total += n; } } catch (e) { /* ignore */ }
+    return o;
+  }
+  function askPersist() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (p) { if (p) { persistState = true; return; } return navigator.storage.persist().then(function (r) { persistState = !!r; }); }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
   }
   function snapList() { return snapKeys().map(function (k) { var v = ''; try { v = localStorage.getItem(k) || ''; } catch (e) { /* ignore */ } return { key: k, date: k.slice(SNAP.length), kb: Math.round(v.length / 1024) }; }); }
   function snapRestore(key) {
     var raw = null, d = null; try { raw = localStorage.getItem(key); d = raw ? validateAndMigrate(JSON.parse(raw)) : null; } catch (e) { d = null; }
     if (!d) return false;
+    if (!(d.profile && d.profile.avatar) && S.profile && S.profile.avatar) { d.profile = d.profile || {}; d.profile.avatar = S.profile.avatar; }   /* snapshots carry no photo: keep the current one */
     OS.u.reset(d); return true;
   }
 
@@ -631,6 +658,16 @@
     lastDay = d;
   }
   function catchUp() { guard(); if (due()) pomoComplete(); }
+  /* shown by the service worker (the only way on Chrome for Android); falls back to a page notification */
+  function notify(body) {
+    try {
+      if (!window.Notification || Notification.permission !== 'granted') return;
+      var sw = navigator.serviceWorker;
+      if (sw && sw.controller) { sw.controller.postMessage({ type: 'notify', title: appName(), body: body, tag: 'daftari-pomo' }); return; }
+      if (OS.swReg && OS.swReg.showNotification) { OS.swReg.showNotification(appName(), { body: body, tag: 'daftari-pomo', lang: 'ar', dir: 'rtl', icon: '/icons/icon-192.png' }); return; }
+      new Notification(appName(), { body: body });
+    } catch (e) { /* ignore */ }
+  }
   function pomoComplete() {
     /* another tab may already have finished this timer */
     if (foldRemote()) { if (!due()) { softRender(); return; } }
@@ -643,7 +680,7 @@
     var msg;
     if (was === 'work') msg = mins >= 1 ? (stale || lost > 60 ? 'انتهت جلسة التركيز أثناء غيابك. سُجّلت ' + mins + ' دقيقة فعلية في ' + ymd(new Date(endAt)) + '.' : 'انتهت جلسة التركيز. سُجّلت ' + mins + ' دقيقة.') : 'انتهت جلسة التركيز ولم يُسجَّل شيء لأن الصفحة كانت مغلقة أو الجهاز نائماً معظم المدة.';
     else msg = 'انتهت الاستراحة. جاهز للجلسة التالية؟';
-    if (!stale) { beep(); try { if (window.Notification && Notification.permission === 'granted') new Notification(appName(), { body: msg }); } catch (e) { /* ignore */ } }
+    if (!stale) { beep(); notify(msg); }
     toast(msg);
     var every = Math.max(1, S.settings.longEvery || 4);
     var next = was === 'work' ? (P.cycle % every === 0 ? 'long' : 'short') : 'work';
@@ -873,7 +910,7 @@
     toast: toast, modal: modal, confirmBox: confirmBox, form: form, quickAdd: quickAdd, editTask: editTask, addTask: addTask, taskFields: taskFields,
     openStudy: openStudy, areaOptions: areaOptions, projectOptions: projectOptions, skillOptions: skillOptions, AREA_COLORS: AREA_COLORS,
     weekOrder: weekOrder, dayIdx: dayIdx, isoWeek: isoWeek, weeksInYear: weeksInYear, weekNo: weekNo, isoMonday: isoMonday, timeInfo: timeInfo,
-    seed: seed, migrate: migrate, ACCENTS: ACCENTS, snapList: snapList, snapRestore: snapRestore, appName: appName, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
+    seed: seed, migrate: migrate, ACCENTS: ACCENTS, snapList: snapList, snapRestore: snapRestore, snapClear: snapClear, storageInfo: storageInfo, appName: appName, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
     validate: validateAndMigrate, hasUserData: hasUserData, mergeData: mergeData, wipeLocal: wipeLocal, download: download,
     safety: { corrupt: corruptText, pre: function () { try { var t = localStorage.getItem(PRE_KEY); return t ? validateAndMigrate(JSON.parse(t)) : null; } catch (e) { return null; } }, clear: function (k) { try { localStorage.removeItem(k === 'corrupt' ? CORRUPT_KEY : PRE_KEY); } catch (e) { /* ignore */ } if (k === 'corrupt') corruptRaw = ''; } },
     /* every replacement first stores the current data in 'ya-os-prerestore' */
@@ -885,6 +922,38 @@
   };
   Object.defineProperty(OS.u, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
   Object.defineProperty(OS, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
+
+  /* ---------- installable app: service worker, update notice, offline fonts ---------- */
+  function showUpdate() {
+    if (document.getElementById('updbar')) return;
+    document.body.append(h('button', { id: 'updbar', class: 'updbar', type: 'button', onclick: function () {
+      saveNow(); var w = OS.swReg && OS.swReg.waiting;
+      if (w) w.postMessage({ type: 'SKIP_WAITING' }); else location.reload();
+    } }, 'يوجد تحديث جديد — اضغط للتحديث'));
+  }
+  function assetVer(html) { var m = /os-core\.js\?v=([0-9A-Za-z._-]+)/.exec(html || ''); return m ? m[1] : ''; }
+  function checkNewDeploy() {
+    var el = document.querySelector('script[src^="os-core.js"]'), cur = el ? assetVer(el.getAttribute('src')) : '';
+    if (!cur || navigator.onLine === false) return;
+    fetch('/os.html', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { var v = assetVer(t); if (v && v !== cur) showUpdate(); }).catch(function () { /* offline */ });
+  }
+  function registerSW() {
+    if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
+    var hadCtl = !!navigator.serviceWorker.controller, reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (!hadCtl || reloading) { hadCtl = true; return; } reloading = true; location.reload(); });
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+      OS.swReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdate();
+      reg.addEventListener('updatefound', function () { var w = reg.installing; if (w) w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(); }); });
+      function check() { reg.update().catch(function () { /* offline */ }); checkNewDeploy(); }
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+      setInterval(check, 30 * 60000); setTimeout(checkNewDeploy, 5000);
+    }).catch(function () { /* the app works without it */ });
+  }
+  var fontNoted = false;
+  function fontCheck() {
+    try { if (!document.fonts || !document.fonts.load) return; document.fonts.load('1em Cairo', 'ع').then(function (f) { if (!f.length && !fontNoted && navigator.onLine === false) { fontNoted = true; toast('لم تُحمَّل خطوط الموقع (لا اتصال). نعرض خطوط جهازك مؤقتاً ولا يتأثر شيء.'); } }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+  }
 
   /* ---------- boot ---------- */
   var booted = false;
@@ -925,7 +994,8 @@
     OS.emit('tick');
     if (OS.loadNote) toast(OS.loadNote);
     if (locked) showRecovery();
-    if ('serviceWorker' in navigator) { /* intentionally not used: keep the site simple */ }
+    registerSW(); setTimeout(askPersist, 4000); setTimeout(fontCheck, 3000);
+    window.addEventListener('offline', function () { setTimeout(fontCheck, 500); });
   }
   if (document.readyState === 'complete') setTimeout(boot, 0);
   else document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
