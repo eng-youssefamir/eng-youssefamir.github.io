@@ -613,7 +613,16 @@
       save(); rerender();
     }
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); dump(); } });
-    root.append(card(null, h('div', null, ta, h('div', { class: 'row-end' }, btn('أفرغ', dump, 'primary')))));
+    function organizeAI() {
+      if (!OS.ai) return;
+      var v = ta.value.trim(), ids = S().notes.filter(function (n) { return n.kind === 'dump'; }).slice(0, 80).reverse().map(function (n) { return n.id; });
+      if (!v && !ids.length) { U.toast('اكتب أفكارك في الخانة أولاً.'); return; }
+      OS.ai.organizeFlow(v ? { text: v, onDone: function () { ta.value = ''; } } : { ids: ids });
+    }
+    var ready = OS.ai && OS.ai.ready();
+    root.append(card(null, h('div', null, ta, h('div', { class: 'row-end' },
+      h('small', { class: 'muted', text: ready ? 'ترتيب الذكاء الاصطناعي يرسل نص الخانة (أو أفكارك المحفوظة إن كانت فارغة) إلى ' + OS.ai.label() + ' عند الضغط فقط.' : 'لترتيب أفكارك تلقائياً اربط مفتاحاً في صفحة المساعد.' }),
+      btn('✧ رتّبها بالذكاء الاصطناعي', organizeAI), btn('أفرغ', dump, 'primary')))));
     var seg = h('div', { class: 'seg' });
     [['all', 'الكل'], ['dump', 'أفكار'], ['note', 'ملاحظات']].forEach(function (f) { seg.append(btn(f[1], function () { nf = f[0]; rerender(); }, nf === f[0] ? 'on' : '')); });
     root.append(h('div', { class: 'toolbar' }, seg));

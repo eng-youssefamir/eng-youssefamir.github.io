@@ -75,7 +75,7 @@
   function hours(m) { return (Math.round((m || 0) / 6) / 10).toString(); }
 
   /* ---------- state ---------- */
-  var AREA_COLORS = ['#5B8DEF', '#E36A8A', '#2DB88A', '#F2A93B', '#8B6CF0', '#38BDF8', '#F0735A', '#84CC16', '#C08A5A', '#7C8CA0'];
+  var AREA_COLORS = ['#5B8DEF', '#E36A8A', '#2DB88A', '#F2A93B', '#14B8A6', '#38BDF8', '#F0735A', '#84CC16', '#C08A5A', '#7C8CA0'];
   function seed() {
     var areas = [['العمل', 1], ['التعلّم', 0], ['الصحة', 2], ['العلاقات', 6], ['المال', 7], ['الهوايات', 3], ['الراحة', 5], ['التطوير الشخصي', 4]];
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
@@ -369,7 +369,7 @@
   OS.pomo = { start: pomoStart, pause: pomoPause, set: pomoSet, left: pomoLeft, finishEarly: pomoFinishEarly, clock: clock, MODE_NAME: MODE_NAME, secs: modeSecs, plan: planSecs, adjust: pomoAdjust, resync: pomoResync, beep: beep };
 
   /* ---------- accent colour (user-chosen) ---------- */
-  var ACCENTS = [['فيروزي', '#0E7C86', '#3CCFC0'], ['نيلي', '#4F46E5', '#9AA0FF'], ['بنفسجي', '#7C3AED', '#B79CFF'], ['برتقالي', '#D9650B', '#FFB066'], ['وردي', '#D6336C', '#FF8FB5'], ['أخضر', '#16A34A', '#6EE7A0'], ['أحمر', '#DC2626', '#FF8A80']];
+  var ACCENTS = [['لاجون', '#0E8F86', '#34DBC0'], ['أزرق', '#2563EB', '#7FB0FF'], ['برتقالي', '#D9650B', '#FFB066'], ['وردي', '#D6336C', '#FF8FB5'], ['أخضر', '#16A34A', '#6EE7A0'], ['أحمر', '#DC2626', '#FF8A80']];
   function lum(hex) {
     var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -381,7 +381,7 @@
     if (/^#[0-9a-f]{6}$/i.test(a)) col = a;
     else { var pr = ACCENTS[+a]; if (pr) col = dark ? pr[2] : pr[1]; }
     if (!col) return;
-    st.setProperty('--accent', col); st.setProperty('--teal', col); st.setProperty('--accent2', 'color-mix(in srgb, ' + col + ' 55%, ' + (dark ? '#8B8CFF' : '#5B5BD6') + ')');
+    st.setProperty('--accent', col); st.setProperty('--teal', col); st.setProperty('--accent2', 'color-mix(in srgb, ' + col + ' 45%, ' + (dark ? '#FF9B63' : '#F08A4B') + ')');
     st.setProperty('--on-accent', lum(col) > 0.38 ? '#10161A' : '#FFFFFF');
     st.setProperty('--h4', col);
     st.setProperty('--h3', 'color-mix(in srgb, ' + col + ' 70%, var(--h0))');
