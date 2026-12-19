@@ -500,3 +500,7 @@ body.navopen{overflow:hidden}
   .hm-grid,.hm-months{gap:2px}.hmc{border-radius:2px}.hm-legend{margin-top:6px}
   .fab{inset-block-end:calc(18px + env(safe-area-inset-bottom))}
 }
+
+/* the app logo (same image as the app icon) in the sidebar header and on the sign-in screen */
+.logo { background: #F5F2EB url("icon-192.png") center / cover no-repeat; border: 1px solid var(--line); animation: none; }
+.logo::after { content: none; }
