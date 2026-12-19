@@ -664,7 +664,7 @@
       if (!window.Notification || Notification.permission !== 'granted') return;
       var sw = navigator.serviceWorker;
       if (sw && sw.controller) { sw.controller.postMessage({ type: 'notify', title: appName(), body: body, tag: 'daftari-pomo' }); return; }
-      if (OS.swReg && OS.swReg.showNotification) { OS.swReg.showNotification(appName(), { body: body, tag: 'daftari-pomo', lang: 'ar', dir: 'rtl', icon: '/icons/icon-192.png' }); return; }
+      if (OS.swReg && OS.swReg.showNotification) { OS.swReg.showNotification(appName(), { body: body, tag: 'daftari-pomo', lang: 'ar', dir: 'rtl', icon: '/icon-192.png' }); return; }
       new Notification(appName(), { body: body });
     } catch (e) { /* ignore */ }
   }

@@ -1,10 +1,10 @@
 /* sw.js — Service Worker for دفتري (os.html) only.
-   It handles ONLY these files of this site: os.html, os.css, os-*.js, manifest.json, icons/*.
+   It handles ONLY these files of this site: os.html, os.css, os-*.js, manifest.json, the app icons (icon-*.png, maskable-*.png, apple-touch-icon.png).
    Everything else (data.js, posts/*, admin.html, the public pages, Supabase, AI providers, fonts) is never touched:
    the worker does not call respondWith for it, so the browser fetches it normally and you always see your latest live edits.
    To force every device to update: change CACHE_NAME below (and redeploy). */
 const CACHE_NAME = 'daftari-v1';
-const OWN = /^\/(os\.html|os\.css|os-[a-z0-9-]+\.js|manifest\.json|icons\/[A-Za-z0-9._-]+)$/;
+const OWN = /^\/(os\.html|os\.css|os-[a-z0-9-]+\.js|manifest\.json|(?:icon|maskable)-\d+\.png|apple-touch-icon\.png)$/;
 const PAGE = '/os.html';
 
 self.addEventListener('install', e => {
@@ -13,7 +13,7 @@ self.addEventListener('install', e => {
     const res = await fetch(PAGE, { cache: 'reload' });
     if (!res.ok) throw new Error('os.html ' + res.status);
     const html = await res.clone().text();
-    const urls = new Set(['/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png']);
+    const urls = new Set(['/manifest.json', '/icon-192.png', '/icon-512.png']);
     (html.match(/(?:src|href)="([^"]+)"/g) || []).forEach(m => {
       const v = m.replace(/^(?:src|href)="/, '').replace(/"$/, '');
       if (/^(os\.css|os-[a-z0-9-]+\.js)(\?|$)/.test(v)) urls.add('/' + v);
@@ -37,7 +37,7 @@ self.addEventListener('message', e => {
   else if (d.type === 'notify') {
     e.waitUntil(self.registration.showNotification(d.title || 'دفتري', {
       body: d.body || '', tag: d.tag || 'daftari-pomo', renotify: true, lang: 'ar', dir: 'rtl',
-      icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: d.url || '/os.html#pomodoro' }
+      icon: '/icon-192.png', badge: '/icon-192.png', data: { url: d.url || '/os.html#pomodoro' }
     }));
   }
 });
