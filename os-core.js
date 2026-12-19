@@ -80,7 +80,7 @@
     var areas = [['العمل', 1], ['التعلّم', 0], ['الصحة', 2], ['العلاقات', 6], ['المال', 7], ['الهوايات', 3], ['الراحة', 5], ['التطوير الشخصي', 4]];
     var ar = areas.map(function (a, i) { return { id: 'a' + i, name: a[0], color: AREA_COLORS[a[1]], score: 5 }; });
     return {
-      v: 1, areas: ar, projects: [], tasks: [], habits: [], skills: [], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
+      v: SCHEMA_V, areas: ar, projects: [], tasks: [], habits: [], skills: [], sessions: [], notes: [], lists: [], wheelHistory: [], goals: [], events: [], reviews: {}, monthReviews: {}, mood: {}, focus: {},
       purpose: { mission: '', values: [] }, profile: { name: '', avatar: '' },
       quotes: ['خطوة صغيرة اليوم أثمن من خطة كاملة غداً.', 'لا تنتظر الدافع؛ ابدأ بدقيقتين وسيأتي.', 'ما تفعله كل يوم يصنع منك من تكون.', 'الراحة جزء من العمل، وليست عدوّاً له.', 'رتّب يومك قبل أن يرتّبك.', 'اجعل المهمّ أولاً، والعاجل ثانياً، والباقي ينتظر.', 'الأرقام تخبرك أين أنت، والغاية تخبرك إلى أين.', 'تقدّمك الحقيقي هو ما يتراكم حين لا يراه أحد.', 'أنجز ما أمامك بإتقان؛ فغدك يُبنى على ما أنهيتَه اليوم.', 'الاستمرار الهادئ يغلب الحماس العابر.'],
       pomo: { mode: 'work', running: false, endsAt: 0, left: 25 * 60, plan: 25 * 60, acc: 0, startAt: 0, skillId: '', taskId: '', label: '', cycle: 0 },
@@ -89,39 +89,188 @@
       created: Date.now()
     };
   }
-  var memoryOnly = false;
-  function load() {
-    try {
-      var raw = localStorage.getItem(KEY);
-      if (raw) { var d = JSON.parse(raw); return migrate(d); }
-    } catch (e) { memoryOnly = true; }
-    return seed();
+  var memoryOnly = false, locked = false, lockWarned = false, corruptRaw = '';
+  var SCHEMA_V = 2, CORRUPT_KEY = 'ya-os-corrupt', PRE_KEY = 'ya-os-prerestore';
+
+  /* ---------- validation + migration: one function for load, import, sync and snapshots; it repairs and never throws ---------- */
+  function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+  function str(x, d) { return typeof x === 'string' ? x : (typeof x === 'number' && isFinite(x) ? String(x) : (d || '')); }
+  function num(x, d, lo, hi) {
+    if (typeof x === 'string' && x.trim() !== '') x = +x;
+    if (typeof x !== 'number' || !isFinite(x)) return d;
+    if (lo != null && x < lo) return lo;
+    if (hi != null && x > hi) return hi;
+    return x;
   }
-  function migrate(d) {
-    var s = seed();
-    if (d.settings && d.settings.autoBreak === undefined && d.settings.autoStart) { d.settings.autoBreak = true; d.settings.autoFocus = true; }
-    Object.keys(s).forEach(function (k) { if (d[k] === undefined) d[k] = s[k]; });
-    Object.keys(s.settings).forEach(function (k) { if (d.settings[k] === undefined) d.settings[k] = s.settings[k]; });
-    Object.keys(s.pomo).forEach(function (k) { if (d.pomo[k] === undefined) d.pomo[k] = s.pomo[k]; });
+  function vday(x) { return typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && !isNaN(parse(x).getTime()) ? x : ''; }
+  var ARR_KEYS = ['areas', 'projects', 'tasks', 'habits', 'skills', 'sessions', 'notes', 'lists', 'wheelHistory', 'goals', 'events', 'quotes'];
+  var OBJ_KEYS = ['reviews', 'monthReviews', 'mood', 'focus', 'purpose', 'profile'];
+  var MIGRATIONS = {
+    /* v1 -> v2: the old single "autoStart" option became autoBreak + autoFocus */
+    1: function (d) { var st = d.settings; if (isObj(st) && st.autoBreak === undefined && st.autoStart) { st.autoBreak = true; st.autoFocus = true; } }
+  };
+  var FIX = {
+    areas: function (x) { x.name = str(x.name) || 'مجال'; x.color = typeof x.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(x.color) ? x.color : AREA_COLORS[9]; x.score = num(x.score, 5, 0, 10); return x; },
+    projects: function (x) { x.name = str(x.name) || 'مشروع'; x.desc = str(x.desc); x.areaId = str(x.areaId); x.color = str(x.color); return x; },
+    skills: function (x) { x.name = str(x.name) || 'مهارة'; x.areaId = str(x.areaId); x.target = num(x.target, 0, 0); x.level = num(x.level, 0, 0); return x; },
+    tasks: function (x) {
+      x.title = str(x.title) || 'بلا عنوان'; x.date = vday(x.date); x.time = str(x.time); x.repeat = str(x.repeat, 'none') || 'none'; x.status = str(x.status, 'todo') || 'todo';
+      x.prio = num(x.prio, 0, 0, 2); x.est = num(x.est, 0, 0); x.areaId = str(x.areaId); x.projectId = str(x.projectId); x.notes = str(x.notes); x.doneAt = num(x.doneAt, 0, 0);
+      if (x.doneDates !== undefined) x.doneDates = Array.isArray(x.doneDates) ? x.doneDates.filter(function (v) { return typeof v === 'string'; }) : [];
+      return x;
+    },
+    habits: function (x) { x.name = str(x.name) || 'عادة'; x.areaId = str(x.areaId); x.target = num(x.target, 7, 1, 7); if (!isObj(x.log)) x.log = {}; return x; },
+    sessions: function (x) {
+      x.date = vday(x.date); x.minutes = num(x.minutes, -1, 0, 1440); if (!x.date || x.minutes < 0) return null;
+      x.skillId = str(x.skillId); x.taskId = str(x.taskId); x.note = str(x.note); x.src = str(x.src); x.at = num(x.at, 0, 0); return x;
+    },
+    notes: function (x) { x.kind = x.kind === 'dump' ? 'dump' : 'note'; x.text = str(x.text); x.title = str(x.title); x.at = num(x.at, 0, 0); return (x.text || x.title) ? x : null; },
+    lists: function (x) {
+      x.name = str(x.name) || 'قائمة';
+      x.items = (Array.isArray(x.items) ? x.items : []).map(function (i) { return typeof i === 'string' ? { t: i, done: false } : (isObj(i) ? { t: str(i.t), done: !!i.done } : null); }).filter(Boolean);
+      return x;
+    },
+    goals: function (x) {
+      x.title = str(x.title) || 'هدف'; x.type = str(x.type, 'manual') || 'manual'; x.areaId = str(x.areaId); x.deadline = vday(x.deadline); x.progress = num(x.progress, 0, 0, 100);
+      x.targetHours = num(x.targetHours, 50, 0); x.skillId = str(x.skillId); x.projectId = str(x.projectId); return x;
+    },
+    events: function (x) { x.title = str(x.title) || 'حدث'; x.date = vday(x.date); return x.date ? x : null; }
+  };
+  function fixList(list, name, rep) {
+    var seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (it) {
+      if (!isObj(it)) { rep.dropped++; return; }
+      var f = FIX[name](it); if (!f) { rep.dropped++; return; }
+      if (typeof f.id !== 'string' || !f.id) { f.id = typeof f.id === 'number' ? String(f.id) : uid(); rep.fixed++; }
+      if (seen[f.id]) { f.id = uid(); rep.fixed++; }
+      seen[f.id] = 1; out.push(f);
+    });
+    if (Array.isArray(list) && out.length !== list.length) rep.fixed++;
+    return out;
+  }
+  function fillTyped(dst, def, rep, skip) {
+    Object.keys(def).forEach(function (k) {
+      if (skip && skip.indexOf(k) >= 0) return;
+      var dv = def[k], v = dst[k], t = typeof dv;
+      if (v === undefined || v === null) { dst[k] = dv; return; }
+      if (t === 'number') { var n = num(v, null); if (n === null) { dst[k] = dv; rep.fixed++; } else dst[k] = n; }
+      else if (t === 'boolean') { if (typeof v !== 'boolean') { dst[k] = dv; rep.fixed++; } }
+      else if (t === 'string') { if (typeof v !== 'string' && typeof v !== 'number') { dst[k] = dv; rep.fixed++; } }
+    });
+  }
+  /* rep (optional) collects {fixed, dropped, newer}. Returns the repaired object, or null when the input is not an object at all. */
+  function validateAndMigrate(raw, rep) {
+    rep = rep || {}; rep.fixed = 0; rep.dropped = 0; rep.newer = false;
+    try {
+      if (!isObj(raw)) return null;
+      var d = raw, sd = seed(), v = num(d.v, 1, 0);
+      if (v > SCHEMA_V) rep.newer = true;
+      else for (var i = Math.floor(v); i < SCHEMA_V; i++) { if (MIGRATIONS[i]) MIGRATIONS[i](d); }
+      ARR_KEYS.forEach(function (k) {
+        if (k === 'quotes') { d.quotes = Array.isArray(d.quotes) ? d.quotes.filter(function (q) { return typeof q === 'string' && q.trim(); }) : sd.quotes; if (!d.quotes.length) d.quotes = sd.quotes; }
+        else if (k === 'wheelHistory') { d.wheelHistory = (Array.isArray(d.wheelHistory) ? d.wheelHistory : []).filter(isObj); }
+        else { if (d[k] != null && !Array.isArray(d[k])) rep.fixed++; d[k] = fixList(d[k], k, rep); }
+      });
+      if (!d.areas.length) d.areas = sd.areas;
+      OBJ_KEYS.forEach(function (k) { if (!isObj(d[k])) { if (d[k] != null) rep.fixed++; d[k] = sd[k] !== undefined && isObj(sd[k]) ? JSON.parse(JSON.stringify(sd[k])) : {}; } });
+      ['reviews', 'monthReviews', 'mood'].forEach(function (k) { Object.keys(d[k]).forEach(function (key) { if (!isObj(d[k][key])) { delete d[k][key]; rep.dropped++; } }); });
+      Object.keys(d.focus).forEach(function (key) { if (Array.isArray(d.focus[key])) d.focus[key] = d.focus[key].filter(function (x) { return typeof x === 'string'; }); else { delete d.focus[key]; rep.dropped++; } });
+      d.purpose.mission = str(d.purpose.mission); d.purpose.values = Array.isArray(d.purpose.values) ? d.purpose.values.filter(function (x) { return typeof x === 'string'; }) : [];
+      d.profile.name = str(d.profile.name); d.profile.avatar = str(d.profile.avatar);
+      if (!isObj(d.settings)) { if (d.settings != null) rep.fixed++; d.settings = {}; }
+      fillTyped(d.settings, sd.settings, rep, ['columns']);
+      var cols = Array.isArray(d.settings.columns) ? d.settings.columns.filter(function (c) { return Array.isArray(c) && typeof c[0] === 'string' && c[0] && typeof c[1] === 'string'; }) : [];
+      d.settings.columns = cols.length ? cols : sd.settings.columns;
+      if (!isObj(d.pomo)) { if (d.pomo != null) rep.fixed++; d.pomo = {}; }
+      fillTyped(d.pomo, sd.pomo, rep);
+      if (['work', 'short', 'long', 'free'].indexOf(d.pomo.mode) < 0) d.pomo.mode = 'work';
+      if (d.pomo.running && !(d.pomo.endsAt > 0) && d.pomo.mode !== 'free') d.pomo.running = false;
+      d.created = num(d.created, Date.now(), 0);
+      if (d.updated !== undefined) d.updated = num(d.updated, 0, 0);
+      d.v = Math.max(SCHEMA_V, v);
+      return d;
+    } catch (e) { return null; }
+  }
+  var migrate = validateAndMigrate;
+  function hasUserData(s) {
+    return !!(s && (s.tasks.length || s.sessions.length || s.notes.length || s.habits.length || s.goals.length || s.projects.length || s.events.length || s.lists.length || Object.keys(s.mood).length || Object.keys(s.reviews).length));
+  }
+  /* the original text is kept in 'ya-os-corrupt' (and in memory) before anything can overwrite it */
+  function quarantine(text) { corruptRaw = text; try { localStorage.setItem(CORRUPT_KEY, text); return true; } catch (e) { return false; } }
+  function corruptText() { var t = ''; try { t = localStorage.getItem(CORRUPT_KEY) || ''; } catch (e) { /* ignore */ } return t || corruptRaw; }
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { memoryOnly = true; return seed(); }
+    if (!raw) return seed();
+    var rep = {}, d = null;
+    try { d = validateAndMigrate(JSON.parse(raw), rep); } catch (e) { d = null; }
+    if (!d) { quarantine(raw); locked = true; return seed(); }
+    if (rep.fixed || rep.dropped) { quarantine(raw); OS.loadNote = 'أُصلح ' + rep.fixed + ' حقل وتُجوهل ' + rep.dropped + ' عنصر غير صالح في بياناتك. النص الأصلي محفوظ (الإعدادات ← نسخ الأمان).'; }
     return d;
   }
+  function download(name, text, type) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'application/json' })); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+  /* removes every key this app owns in this browser (used when signing out on a shared device) */
+  function wipeLocal() {
+    try { var ks = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('ya-os-') === 0) ks.push(k); } ks.forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* ignore */ }
+    corruptRaw = '';
+  }
+  /* merge: adds what the file has and the current data lacks. Areas, projects and skills match by name; everything else by id,
+     and an id that clashes with different content gets a new id with references updated. Nothing existing is overwritten. */
+  function canon(x) { return JSON.stringify(x, function (k, v) { if (v && typeof v === 'object' && !Array.isArray(v)) { var o = {}; Object.keys(v).sort().forEach(function (q) { o[q] = v[q]; }); return o; } return v; }); }
+  function mergeData(cur, inc) {
+    var out = validateAndMigrate(JSON.parse(JSON.stringify(cur))) || JSON.parse(JSON.stringify(cur)), added = {}, maps = { areas: {}, projects: {}, skills: {}, tasks: {} };
+    function count(c) { added[c] = (added[c] || 0) + 1; }
+    function remap(it) {
+      [['areaId', 'areas'], ['projectId', 'projects'], ['skillId', 'skills'], ['taskId', 'tasks']].forEach(function (r) { var m = maps[r[1]]; if (it[r[0]] && m[it[r[0]]]) it[r[0]] = m[it[r[0]]]; });
+      return it;
+    }
+    function byName(c) {
+      inc[c].forEach(function (src) {
+        var it = remap(JSON.parse(JSON.stringify(src))), nm = String(it.name || '').trim().toLowerCase();
+        var ex = out[c].filter(function (x) { return String(x.name || '').trim().toLowerCase() === nm; })[0];
+        if (ex) { maps[c][src.id] = ex.id; return; }
+        if (out[c].some(function (x) { return x.id === it.id; })) it.id = uid();
+        maps[c][src.id] = it.id; out[c].push(it); count(c);
+      });
+    }
+    function byId(c) {
+      inc[c].forEach(function (src) {
+        var it = remap(JSON.parse(JSON.stringify(src))), ex = out[c].filter(function (x) { return x.id === it.id; })[0];
+        if (ex && canon(ex) === canon(it)) return;
+        if (ex) { it.id = uid(); if (maps[c]) maps[c][src.id] = it.id; }
+        out[c].push(it); count(c);
+      });
+    }
+    byName('areas'); byName('projects'); byName('skills');
+    ['tasks', 'habits', 'sessions', 'notes', 'lists', 'goals', 'events'].forEach(byId);
+    inc.wheelHistory.forEach(function (w) { var k = canon(w); if (!out.wheelHistory.some(function (x) { return canon(x) === k; })) { out.wheelHistory.push(w); count('wheelHistory'); } });
+    inc.quotes.forEach(function (q) { if (out.quotes.indexOf(q) < 0) { out.quotes.push(q); count('quotes'); } });
+    ['reviews', 'monthReviews', 'mood', 'focus'].forEach(function (c) { Object.keys(inc[c]).forEach(function (k) { if (!out[c][k]) { out[c][k] = inc[c][k]; count(c); } }); });
+    return { data: out, added: added };
+  }
+
   var S = OS.S = load();
   var saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
+      if (locked) { if (!lockWarned) { lockWarned = true; toast('لم يُحفظ أي تعديل: بياناتك السابقة تالفة ولم أكتب فوقها. اختر حلاً من نافذة الاستعادة أو من الإعدادات.'); } return; }
       S.updated = Date.now();
       try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; OS.emit('saved'); } catch (e) { memoryOnly = true; toast('تعذّر الحفظ في المتصفح. صدّر نسخة احتياطية الآن.'); } snapshot();
     }, 60);
   }
-  function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { memoryOnly = true; } }
+  function saveNow() { if (locked) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { memoryOnly = true; } }
   window.addEventListener('beforeunload', saveNow);
-  window.addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) { try { OS.S = S = migrate(JSON.parse(e.newValue)); P = S.pomo; render(); } catch (x) { /* ignore */ } } });
+  window.addEventListener('storage', function (e) { if (e.key === KEY && e.newValue) { try { var nd = validateAndMigrate(JSON.parse(e.newValue)); if (nd) { OS.S = S = nd; P = S.pomo; render(); } } catch (x) { /* ignore */ } } });
 
   /* ---------- automatic daily snapshots (kept in this browser, last 7 days) ---------- */
   var SNAP = 'ya-os-snap-';
   function snapKeys() { var k = []; try { for (var i = 0; i < localStorage.length; i++) { var n = localStorage.key(i); if (n && /^ya-os-snap-\d{4}-\d{2}-\d{2}$/.test(n)) k.push(n); } } catch (e) { /* ignore */ } return k.sort().reverse(); }
   function snapshot() {
+    if (locked) return;
     try {
       var key = SNAP + today();
       if (localStorage.getItem(key)) return;
@@ -133,10 +282,9 @@
   }
   function snapList() { return snapKeys().map(function (k) { var v = ''; try { v = localStorage.getItem(k) || ''; } catch (e) { /* ignore */ } return { key: k, date: k.slice(SNAP.length), kb: Math.round(v.length / 1024) }; }); }
   function snapRestore(key) {
-    var raw = localStorage.getItem(key); if (!raw) return false;
-    var d = JSON.parse(raw);
-    try { localStorage.setItem('ya-os-prerestore', JSON.stringify(S)); } catch (e) { /* ignore */ }
-    OS.u.reset(migrate(d)); return true;
+    var raw = null, d = null; try { raw = localStorage.getItem(key); d = raw ? validateAndMigrate(JSON.parse(raw)) : null; } catch (e) { d = null; }
+    if (!d) return false;
+    OS.u.reset(d); return true;
   }
 
   /* ---------- tasks logic ---------- */
@@ -404,6 +552,18 @@
     render();
     $('#side').classList.remove('open');
   }
+  function showRecovery() {
+    var snaps = snapList(), kept = false; try { kept = !!localStorage.getItem(CORRUPT_KEY); } catch (e) { /* ignore */ }
+    var body = h('div', null,
+      h('p', { text: 'تعذّرت قراءة البيانات المحفوظة في هذا المتصفح. لم أكتب فوقها ولم أمسح شيئاً، والنص الأصلي ' + (kept ? 'محفوظ كما هو في المتصفح.' : 'في ذاكرة هذه الصفحة فقط (تعذّر حفظه)، فنزّله الآن قبل أي خطوة أخرى.') }),
+      h('p', { class: 'muted', text: 'ما دمتَ لم تختر أحد الحلول أدناه فلن يُحفظ أي تعديل جديد.' }));
+    var dlg, foot = h('div', { class: 'dlg-foot' });
+    foot.append(h('button', { class: 'btn', type: 'button', onclick: function () { download('life-os-corrupt-' + today() + '.txt', corruptText(), 'text/plain'); } }, 'تنزيل النسخة التالفة'));
+    if (snaps.length) foot.append(h('button', { class: 'btn', type: 'button', onclick: function () { if (snapRestore(snaps[0].key)) location.reload(); else toast('اللقطة نفسها غير صالحة.'); } }, 'استعادة آخر لقطة (' + snaps[0].date + ')'));
+    foot.append(h('button', { class: 'btn primary', type: 'button', onclick: function () { confirmBox('ستبدأ ببيانات فارغة. النسخة التالفة تبقى محفوظة وتستطيع تنزيلها من الإعدادات. متابعة؟', function () { OS.u.reset(seed()); location.reload(); }); } }, 'ابدأ ببيانات جديدة'));
+    body.append(foot);
+    dlg = modal('بياناتك المحفوظة تالفة', body, [], { noFocus: true });
+  }
   function render() {
     var view = $('#view');
     var sy = window.scrollY;
@@ -550,7 +710,14 @@
     openStudy: openStudy, areaOptions: areaOptions, projectOptions: projectOptions, skillOptions: skillOptions, AREA_COLORS: AREA_COLORS,
     weekOrder: weekOrder, dayIdx: dayIdx, isoWeek: isoWeek, weeksInYear: weeksInYear, weekNo: weekNo, isoMonday: isoMonday, timeInfo: timeInfo,
     seed: seed, migrate: migrate, ACCENTS: ACCENTS, snapList: snapList, snapRestore: snapRestore, appName: appName, saveNow: saveNow, memoryOnly: function () { return memoryOnly; }, byTime: byTime,
-    reset: function (d) { OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow(); }
+    validate: validateAndMigrate, hasUserData: hasUserData, mergeData: mergeData, wipeLocal: wipeLocal, download: download,
+    safety: { corrupt: corruptText, pre: function () { try { var t = localStorage.getItem(PRE_KEY); return t ? validateAndMigrate(JSON.parse(t)) : null; } catch (e) { return null; } }, clear: function (k) { try { localStorage.removeItem(k === 'corrupt' ? CORRUPT_KEY : PRE_KEY); } catch (e) { /* ignore */ } if (k === 'corrupt') corruptRaw = ''; } },
+    /* every replacement first stores the current data in 'ya-os-prerestore' */
+    reset: function (d) {
+      d = validateAndMigrate(d) || seed();
+      if (hasUserData(S)) { try { localStorage.setItem(PRE_KEY, JSON.stringify(S)); } catch (e) { /* storage full: the replacement still goes ahead */ } }
+      locked = false; lockWarned = false; OS.S = S = d; P = S.pomo; OS.u.S = S; saveNow();
+    }
   };
   Object.defineProperty(OS.u, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
   Object.defineProperty(OS, 'S', { get: function () { return S; }, set: function () { }, configurable: true });
@@ -589,6 +756,8 @@
     if (memoryOnly) toast('المتصفح يمنع التخزين المحلي. ستضيع البيانات عند الإغلاق، فصدّر نسخة احتياطية.');
     route();
     OS.emit('tick');
+    if (OS.loadNote) toast(OS.loadNote);
+    if (locked) showRecovery();
     if ('serviceWorker' in navigator) { /* intentionally not used: keep the site simple */ }
   }
   if (document.readyState === 'complete') setTimeout(boot, 0);

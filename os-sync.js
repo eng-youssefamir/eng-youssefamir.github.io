@@ -69,8 +69,8 @@
 
   function adopt(remote) {
     try { localStorage.setItem('ya-os-prerestore', JSON.stringify(S())); } catch (e) { /* ignore */ }
-    var d = U.migrate(remote); d.pomo = S().pomo;
-    U.reset(d); OS.render();
+    var d = U.migrate(remote); if (!d) { U.toast('بيانات الحساب غير صالحة، فلم أستبدل شيئاً هنا.'); return; }
+    d.pomo = S().pomo; U.reset(d); OS.render();
   }
   function reconcile() {
     if (!sess) return Promise.resolve();
@@ -173,7 +173,7 @@
   function signOut() {
     U.confirmBox('تسجيل الخروج؟ تأكد أن آخر تعديلاتك حُفظت.', function () {
       var go = function () { var t = sess && sess.access_token; if (t) api('/auth/v1/logout', { method: 'POST', token: t }).catch(function () { /* ignore */ }); drop();
-        U.confirmBox('هل تمسح بيانات هذا الجهاز أيضاً؟ اختر «نعم» إن كان الجهاز مشتركاً. بياناتك باقية في حسابك.', function () { U.reset(U.seed()); OS.render(); showAuth(); }); setTimeout(function () { if (!wrap && !document.querySelector('dialog[open]')) { OS.render(); } }, 400); };
+        U.confirmBox('هل تمسح بيانات هذا الجهاز أيضاً؟ اختر «نعم» إن كان الجهاز مشتركاً: يُمسح كل ما يخص التطبيق هنا (البيانات واللقطات اليومية ونسخ الأمان ومفتاح الذكاء الاصطناعي). بياناتك باقية في حسابك.', function () { U.reset(U.seed()); U.wipeLocal(); OS.render(); showAuth(); }); setTimeout(function () { if (!wrap && !document.querySelector('dialog[open]')) { OS.render(); } }, 400); };
       if (state === 'ok' || state === 'idle') go(); else push().then(go);
     });
   }

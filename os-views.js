@@ -1125,18 +1125,37 @@
     root.append(card('أعمدة لوحة المشاريع', h('div', null, h('p', { class: 'muted', text: 'رتّب مراحل عملك كما تريد. العمود الأخير هو "منجز" ولا يُحذف.' }), colBox)));
 
     var last = st.lastBackup ? new Date(st.lastBackup).toLocaleDateString('en-GB') : 'لم تُنشأ نسخة بعد';
-    var file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
-    file.addEventListener('change', function () {
-      var f = file.files[0]; if (!f) return;
+    /* import: size limit, validation, preview with counts, then replace or merge. U.reset stores a safety copy first. */
+    var IMP_MAX = 5 * 1024 * 1024, IMP_ROWS = [['المهام', 'tasks'], ['المجالات', 'areas'], ['الجلسات', 'sessions'], ['العادات', 'habits'], ['الأهداف', 'goals'], ['الملاحظات', 'notes']];
+    function importFlow(f) {
+      if (f.size > IMP_MAX) { U.toast('الملف أكبر من 5MB، فلا يبدو نسخة من هذا التطبيق.'); return; }
       var r = new FileReader();
+      r.onerror = function () { U.toast('تعذّرت قراءة الملف.'); };
       r.onload = function () {
-        try {
-          var d = JSON.parse(r.result); if (!d || !Array.isArray(d.tasks) || !Array.isArray(d.areas)) throw new Error('bad');
-          U.confirmBox('سيستبدل هذا الملف كل بياناتك الحالية. تابع؟', function () { U.reset(d); location.reload(); });
-        } catch (e) { U.toast('الملف غير صالح.'); }
+        var raw; try { raw = JSON.parse(r.result); } catch (e) { U.toast('الملف ليس JSON صالحاً أو أنه تالف. لم يتغيّر شيء.'); return; }
+        var core = ['tasks', 'areas', 'sessions', 'habits'].filter(function (k) { return raw && Array.isArray(raw[k]); }).length, rep = {}, inc = core >= 2 ? U.validate(raw, rep) : null;
+        if (!inc) { U.toast('هذا الملف لا يبدو نسخة من التطبيق. لم يتغيّر شيء.'); return; }
+        var cur = S(), mg = U.mergeData(cur, inc), has = U.hasUserData(cur), mode = has ? 'merge' : 'replace';
+        var tbl = h('table', { class: 'imp-tbl' }, h('thead', null, h('tr', null, h('th', { text: 'العنصر' }), h('th', { text: 'في الملف' }), h('th', { text: 'عندك الآن' }), h('th', { text: 'يُضاف عند الدمج' }))));
+        var tb = h('tbody'); IMP_ROWS.forEach(function (x) { tb.append(h('tr', null, h('td', { text: x[0] }), h('td', { text: String(inc[x[1]].length) }), h('td', { text: String(cur[x[1]].length) }), h('td', { text: String(mg.added[x[1]] || 0) }))); }); tbl.append(tb);
+        var body = h('div'), go = h('button', { class: 'btn primary', type: 'button' });
+        function radio(v, label, note) { var i = h('input', { type: 'radio', name: 'imp-mode', value: v }); i.checked = v === mode; i.addEventListener('change', function () { mode = v; paint(); }); return h('label', { class: 'org-chk' }, i, h('span', null, h('b', { text: label }), h('small', { class: 'muted', text: ' ' + note }))); }
+        function paint() { go.textContent = mode === 'merge' ? 'ادمج' : 'استبدل كل شيء'; go.classList.toggle('danger', mode !== 'merge'); }
+        body.append(h('p', { class: 'muted', text: f.name + ' · ' + Math.round(f.size / 1024) + ' KB · إصدار البنية ' + (raw.v || 1) + (rep.newer ? ' (أحدث من هذه الصفحة؛ قد تُتجاهل بعض حقوله)' : '') }), tbl);
+        if (rep.fixed || rep.dropped) body.append(h('p', { class: 'muted', text: 'أُصلح ' + rep.fixed + ' حقل وتُجوهل ' + rep.dropped + ' عنصر غير صالح في الملف.' }));
+        body.append(radio('merge', 'دمج', 'يضيف ما ليس عندك فقط، ولا يغيّر شيئاً موجوداً.'), radio('replace', 'استبدال كامل', 'يحل محل كل بياناتك الحالية.'),
+          h('p', { class: 'muted', text: 'قبل التنفيذ تُحفظ نسخة أمان من بياناتك الحالية، وتجدها في الإعدادات ← نسخ الأمان.' }));
+        var dlg = U.modal('معاينة الاستيراد', body, [], { wide: true, noFocus: true });
+        go.addEventListener('click', function () {
+          var d = mode === 'merge' ? mg.data : inc; d.pomo = cur.pomo; d.updated = Date.now();
+          dlg.close(); U.reset(d); U.toast(mode === 'merge' ? 'تم الدمج.' : 'تم الاستبدال.'); setTimeout(function () { location.reload(); }, 400);
+        });
+        body.append(h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', type: 'button', onclick: function () { dlg.close(); } }, 'إلغاء'), go)); paint();
       };
       r.readAsText(f);
-    });
+    }
+    var file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+    file.addEventListener('change', function () { var f = file.files[0]; file.value = ''; if (f) importFlow(f); });
     root.append(card('النسخ الاحتياطي', h('div', null,
       h('p', { text: 'كل شيء هنا يُخزَّن في متصفح هذا الجهاز فقط (localStorage)، ولا يُرفع إلى GitHub ولا إلى أي خادم. هذا يعني أن بياناتك خاصة، وأنها لا تظهر على جهاز آخر، وتضيع إن مسحتَ بيانات المتصفح. لذلك صدّر نسخة بين وقت وآخر.' }),
       h('p', { class: 'muted', text: 'آخر نسخة احتياطية: ' + last }),
@@ -1166,9 +1185,20 @@
     if (!snaps.length) sb.append(h('p', { class: 'muted', text: 'ستُنشأ أول نسخة تلقائية عندما تتوفر بيانات.' }));
     snaps.forEach(function (sn) { sb.append(h('div', { class: 'logrow snap' }, h('span', { class: 'ld', text: U.nice(sn.date) }), h('span', { class: 'lm', text: sn.kb + ' KB' }), h('span'), h('span'), h('button', { class: 'mini', type: 'button', onclick: function () { U.confirmBox('استعادة نسخة ' + U.nice(sn.date) + '؟ تُحفظ حالتك الحالية احتياطاً قبل الاستعادة.', function () { if (U.snapRestore(sn.key)) location.reload(); }); } }, 'استعادة'))); });
     root.append(card('نسخ تلقائية (آخر 7 أيام)', h('div', null, h('p', { class: 'muted', text: 'تُحفظ نسخة كل يوم داخل المتصفح نفسه، فتستطيع الرجوع إن حذفتَ شيئاً بالخطأ. هذه ليست بديلاً عن التصدير إلى ملف.' }), sb)));
+    (function () {
+      var pre = U.safety.pre(), cor = U.safety.corrupt(); if (!pre && !cor) return;
+      var box = h('div');
+      if (pre) box.append(h('div', { class: 'row' }, h('span', { text: 'نسخة ما قبل آخر استبدال: ' + pre.tasks.length + ' مهمة، ' + pre.sessions.length + ' جلسة، ' + pre.habits.length + ' عادة.' }),
+        btn('استعادتها', function () { U.confirmBox('تحل هذه النسخة محل بياناتك الحالية (وتُحفظ الحالية كنسخة أمان). متابعة؟', function () { U.reset(pre); location.reload(); }); }),
+        btn('حذفها', function () { U.safety.clear('pre'); rerender(); })));
+      if (cor) box.append(h('div', { class: 'row' }, h('span', { text: 'نص أصلي لبيانات كانت تالفة أو أُصلحت عند التحميل (' + Math.round(cor.length / 1024) + ' KB).' }),
+        btn('تنزيله', function () { U.download('life-os-corrupt-' + U.today() + '.txt', cor, 'text/plain'); }),
+        btn('حذفه', function () { U.confirmBox('حذف هذا النص الأصلي نهائياً؟', function () { U.safety.clear('corrupt'); rerender(); }); })));
+      root.append(card('نسخ الأمان', box));
+    })();
     root.append(card('المجالات', h('div', null, h('p', { class: 'muted', text: 'المجالات تربط المهام والمهارات والعجلة معاً.' }), btn('إدارة المجالات', manageAreas))));
     root.append(card('اختصارات', h('ul', { class: 'keys' }, h('li', null, h('kbd', { text: 'N' }), ' أو ', h('kbd', { text: 'Ctrl+K' }), ' إضافة سريعة'), h('li', null, h('kbd', { text: '/' }), ' بحث'), h('li', null, h('kbd', { text: 'Enter' }), ' حفظ أي حقل إضافة سريع'))));
-    root.append(card('منطقة الخطر', h('div', null, h('p', { class: 'muted', text: 'مسح كل البيانات والبدء من جديد.' }), btn('مسح كل شيء', function () { U.confirmBox('سيُحذف كل شيء نهائياً. هل صدّرت نسخة؟', function () { U.reset(U.seed()); location.reload(); }); }, 'danger'))));
+    root.append(card('منطقة الخطر', h('div', null, h('p', { class: 'muted', text: 'مسح كل البيانات والبدء من جديد.' }), btn('مسح كل شيء', function () { U.confirmBox('سيُحذف كل شيء. تبقى نسخة أمان واحدة في المتصفح (الإعدادات ← نسخ الأمان) حتى تُستبدل. هل صدّرت نسخة؟', function () { U.reset(U.seed()); location.reload(); }); }, 'danger'))));
   };
 })();
 
